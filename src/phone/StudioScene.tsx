@@ -12,7 +12,7 @@ import {
 import * as THREE from 'three'
 import { exportPng, exportVideo } from '../export/media'
 import { IPhone } from './IPhone'
-import { PHONE, type PhoneFinish } from './dimensions'
+import { PHONE } from './dimensions'
 import { loadTextureFromUrl } from './texture'
 
 export type StudioHandle = {
@@ -24,7 +24,6 @@ export type StudioHandle = {
 }
 
 type Props = {
-  finish: PhoneFinish
   bgColor: string
   recording: boolean
 }
@@ -39,7 +38,7 @@ const DEFAULT_EULER = {
 const ZOOM = { min: 1.6, max: 4.2, default: 2.55 }
 
 export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
-  { finish, bgColor, recording },
+  { bgColor, recording },
   ref,
 ) {
   const phoneRef = useRef<THREE.Group>(null)
@@ -273,7 +272,7 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
 
       <group ref={pivotRef}>
         <group ref={phoneRef}>
-          <IPhone screenTexture={screenTexture} finish={finish} />
+          <IPhone screenTexture={screenTexture} />
         </group>
       </group>
 

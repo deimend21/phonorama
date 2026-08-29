@@ -1,34 +1,39 @@
 import * as THREE from 'three'
-import { PHONE } from './dimensions'
+import { DISPLAY_ASPECT } from './dimensions'
 
 /**
- * Fit an image texture to the phone screen using CSS-like object-fit: cover.
- * Avoid texture.center — it interacts badly with offset/repeat.
+ * Fit an image texture to the phone display using CSS-like object-fit: cover.
+ * Portrait app screenshots fill the glass edge-to-edge (no letterboxing).
+ *
+ * This display mesh needs a vertical flip (negative V) so UI is upright,
+ * without mirroring U.
  */
-export function applyCoverFit(texture: THREE.Texture, imageAspect: number) {
-  const screenAspect = PHONE.screenWidth / PHONE.screenHeight
-
+export function applyCoverFit(
+  texture: THREE.Texture,
+  imageAspect: number,
+  screenAspect: number = DISPLAY_ASPECT,
+) {
   texture.colorSpace = THREE.SRGBColorSpace
   texture.wrapS = THREE.ClampToEdgeWrapping
   texture.wrapT = THREE.ClampToEdgeWrapping
   texture.center.set(0, 0)
   texture.rotation = 0
-  texture.flipY = true
+  texture.flipY = false
   texture.generateMipmaps = true
   texture.minFilter = THREE.LinearMipmapLinearFilter
   texture.magFilter = THREE.LinearFilter
-  texture.anisotropy = 8
+  texture.anisotropy = 16
 
   if (imageAspect > screenAspect) {
-    // Image wider than screen — crop sides
+    // Image wider than display — crop left/right; flip V for upright UI
     const ratio = screenAspect / imageAspect
-    texture.repeat.set(ratio, 1)
-    texture.offset.set((1 - ratio) / 2, 0)
+    texture.repeat.set(ratio, -1)
+    texture.offset.set((1 - ratio) / 2, 1)
   } else {
-    // Image taller (or equal) — crop top/bottom
+    // Image taller (or equal) — crop top/bottom; flip V for upright UI
     const ratio = imageAspect / screenAspect
-    texture.repeat.set(1, ratio)
-    texture.offset.set(0, (1 - ratio) / 2)
+    texture.repeat.set(1, -ratio)
+    texture.offset.set(0, (1 + ratio) / 2)
   }
 
   texture.needsUpdate = true

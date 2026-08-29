@@ -4,7 +4,6 @@ import {
   StudioScene,
   type StudioHandle,
 } from './phone/StudioScene'
-import { FINISHES, type PhoneFinish } from './phone/dimensions'
 import { isSupportedImage, loadTextureFromFile } from './phone/texture'
 import './App.css'
 
@@ -20,7 +19,6 @@ export default function App() {
   const studioRef = useRef<StudioHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const [finish, setFinish] = useState<PhoneFinish>('white')
   const [bgId, setBgId] = useState<BgId>('gray')
   const [transparentBg, setTransparentBg] = useState(false)
   const [dragOver, setDragOver] = useState(false)
@@ -195,7 +193,6 @@ export default function App() {
           <Suspense fallback={null}>
             <StudioScene
               ref={studioRef}
-              finish={finish}
               bgColor={bgColor}
               recording={busy === 'video'}
             />
@@ -237,31 +234,6 @@ export default function App() {
               <span className="dropzone-title">点击上传</span>
               <span className="dropzone-sub">拖放或粘贴 PNG / JPG / WebP</span>
             </button>
-          </section>
-
-          <section className="panel">
-            <h3>FINISH</h3>
-            <div className="chips">
-              {(Object.keys(FINISHES) as PhoneFinish[]).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`chip ${finish === key ? 'chip--on' : ''}`}
-                  onClick={() => setFinish(key)}
-                  disabled={!!busy}
-                >
-                  <span
-                    className="chip-swatch"
-                    style={{ background: FINISHES[key].frame }}
-                  />
-                  {FINISHES[key].label === 'White'
-                    ? '白银'
-                    : FINISHES[key].label === 'Black'
-                      ? '黑色'
-                      : '原色'}
-                </button>
-              ))}
-            </div>
           </section>
 
           <section className="panel">
