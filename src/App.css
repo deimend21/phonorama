@@ -390,6 +390,18 @@ input {
   gap: 6px;
 }
 
+.chips--stack {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+
+.panel-hint {
+  margin: -4px 0 10px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
@@ -401,6 +413,26 @@ input {
   color: var(--text);
   font-size: 12px;
   cursor: pointer;
+}
+
+.chip--block {
+  width: 100%;
+  border-radius: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.chip-main {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chip-sub {
+  font-size: 10px;
+  color: var(--text-dim);
 }
 
 .chip--on {

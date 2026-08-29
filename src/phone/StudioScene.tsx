@@ -22,6 +22,8 @@ export type StudioHandle = {
     transparent: boolean
     solidColor: string
     cropRect?: { x: number; y: number; width: number; height: number }
+    outputWidth: number
+    outputHeight: number
   }) => Promise<void>
   exportVideo: (onProgress: (t: number) => void) => Promise<void>
   getPhoneGroup: () => THREE.Group | null
@@ -175,8 +177,9 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
       await exportPng(gl, scene, camera, {
         transparent: opts.transparent,
         solidColor: opts.solidColor,
-        longEdge: 1920,
         cropRect: opts.cropRect,
+        outputWidth: opts.outputWidth,
+        outputHeight: opts.outputHeight,
       })
     },
     exportVideo: async (onProgress) => {

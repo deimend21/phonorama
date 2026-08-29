@@ -1,7 +1,13 @@
 import { Canvas } from '@react-three/fiber'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { CropFrame } from './components/CropFrame'
-import { type CropRect } from './export/cropFrame'
+import {
+  APP_STORE_PRESETS,
+  DEFAULT_PRESET_ID,
+  getPreset,
+  type AppStorePresetId,
+  type CropRect,
+} from './export/cropFrame'
 import {
   StudioScene,
   type StudioHandle,
@@ -32,8 +38,10 @@ export default function App() {
   const [hideCrop, setHideCrop] = useState(false)
   const [cropRect, setCropRect] = useState<CropRect | null>(null)
   const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 })
+  const [presetId, setPresetId] = useState<AppStorePresetId>(DEFAULT_PRESET_ID)
 
   const bgColor = BG_PRESETS.find((b) => b.id === bgId)?.color ?? '#E8EAED'
+  const preset = getPreset(presetId)
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -76,6 +84,11 @@ export default function App() {
     return () => window.removeEventListener('paste', onPaste)
   }, [importFile])
 
+  // Changing preset resets drag offset so the new portrait frame re-centers
+  useEffect(() => {
+    setCropOffset({ x: 0, y: 0 })
+  }, [presetId])
+
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault()
     setDragOver(false)
@@ -89,12 +102,15 @@ export default function App() {
     setHideCrop(true)
     await new Promise<void>((r) => requestAnimationFrame(() => r()))
     try {
+      // App Store Connect rejects transparent / alpha PNGs
       await studioRef.current.exportPng({
-        transparent: transparentBg,
+        transparent: false,
         solidColor: bgColor,
         cropRect: cropRect ?? undefined,
+        outputWidth: preset.width,
+        outputHeight: preset.height,
       })
-      showToast('图片已导出（1920×1080 展示尺寸）')
+      showToast(`已导出 App Store 尺寸 ${preset.shortLabel}`)
     } catch {
       showToast('导出图片失败')
     } finally {
@@ -166,14 +182,17 @@ export default function App() {
             >
               {busy === 'png' ? '导出中…' : '导出图片'}
             </button>
-            <label className="toggle" title="透明背景">
+            <label
+              className="toggle"
+              title="App Store 要求不透明背景，上架截图请用纯色"
+            >
               <input
                 type="checkbox"
                 checked={transparentBg}
                 onChange={(e) => setTransparentBg(e.target.checked)}
                 disabled={!!busy}
               />
-              <span>{transparentBg ? '透明背景' : '纯色背景'}</span>
+              <span>{transparentBg ? '透明（仅预览）' : '纯色背景'}</span>
             </label>
           </div>
           <button
@@ -212,6 +231,7 @@ export default function App() {
 
         <CropFrame
           viewportRef={viewportRef}
+          presetId={presetId}
           rect={cropRect}
           onRectChange={setCropRect}
           offset={cropOffset}
@@ -261,6 +281,25 @@ export default function App() {
               <span className="dropzone-title">点击上传</span>
               <span className="dropzone-sub">拖放或粘贴 PNG / JPG / WebP</span>
             </button>
+          </section>
+
+          <section className="panel">
+            <h3>APP STORE 尺寸</h3>
+            <p className="panel-hint">iPhone 6.9″ 上架主尺寸（竖屏）</p>
+            <div className="chips chips--stack">
+              {APP_STORE_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`chip chip--block ${presetId === p.id ? 'chip--on' : ''}`}
+                  onClick={() => setPresetId(p.id)}
+                  disabled={!!busy}
+                >
+                  <span className="chip-main">{p.label}</span>
+                  <span className="chip-sub">{p.note}</span>
+                </button>
+              ))}
+            </div>
           </section>
 
           <section className="panel">

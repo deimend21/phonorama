@@ -9,8 +9,8 @@ Built with Vite, React, TypeScript, Three.js, React Three Fiber, and Drei.
 - High-quality iPhone 15 Pro Max GLB (titanium frame, camera island, realistic materials)
 - Drag to rotate, Space+drag to pan, scroll to zoom, inertia, **重置视角**
 - **导入截图** via click, drag-and-drop, or paste (PNG / JPG / WebP) — mapped to the **display glass only**, cover-fit edge-to-edge
-- **导出图片** at **1920×1080** (16:9 showcase / landing size — not an App Store submission size) — transparent or solid background
-- **导出范围** viewfinder overlay with a **拖动** handle to move the crop frame; PNG captures only that region
+- **导出图片** at exact **App Store iPhone 6.9″** sizes (1320×2868 / 1290×2796 / 1260×2736), opaque PNG
+- **导出范围** portrait viewfinder with a **拖动** handle; PNG captures only that region
 - **导出视频** — ~5s cinematic Y-axis orbit at 1080p30 (MP4 when supported, else WebM)
 - Background presets (浅灰 / 白 / 黑)
 

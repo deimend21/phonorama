@@ -8,42 +8,50 @@ import {
 } from 'react'
 import {
   computeCropRect,
+  getPreset,
   resolveCropRect,
+  type AppStorePresetId,
   type CropRect,
 } from '../export/cropFrame'
 
 type Props = {
   viewportRef: RefObject<HTMLElement | null>
-  /** Current crop rect (shared with export). */
+  presetId: AppStorePresetId
   rect: CropRect | null
   onRectChange: (rect: CropRect) => void
-  /** Drag offset from the default centered position. */
   offset: { x: number; y: number }
   onOffsetChange: (offset: { x: number; y: number }) => void
-  /** Hide during capture so it never appears in exports. */
   hidden?: boolean
 }
 
-export function cropOptionsForWidth(viewportWidth: number) {
+export function cropOptionsForWidth(
+  viewportWidth: number,
+  aspect: number,
+) {
   const narrow = viewportWidth < 720
   return {
     pad: narrow ? 20 : 28,
     padRight: narrow ? 28 : 292,
+    aspect,
   }
 }
 
 /**
- * 16:9 viewfinder overlay. Canvas orbit still works; only the drag handle
- * captures pointer events so the user can move the export frame.
+ * App Store portrait viewfinder. Canvas orbit still works; only the drag
+ * handle captures pointer events so the user can move the export frame.
  */
 export function CropFrame({
   viewportRef,
+  presetId,
   rect,
   onRectChange,
   offset,
   onOffsetChange,
   hidden = false,
 }: Props) {
+  const preset = getPreset(presetId)
+  const aspect = preset.width / preset.height
+
   const dragRef = useRef<{
     pointerId: number
     startX: number
@@ -57,8 +65,10 @@ export function CropFrame({
     const el = viewportRef.current
     if (!el) return
     const { clientWidth: w, clientHeight: h } = el
-    onRectChange(resolveCropRect(w, h, offset, cropOptionsForWidth(w)))
-  }, [viewportRef, offset, onRectChange])
+    onRectChange(
+      resolveCropRect(w, h, offset, cropOptionsForWidth(w, aspect)),
+    )
+  }, [viewportRef, offset, onRectChange, aspect])
 
   useEffect(() => {
     const el = viewportRef.current
@@ -102,7 +112,9 @@ export function CropFrame({
     }
     onOffsetChange(next)
     const { clientWidth: w, clientHeight: h } = el
-    onRectChange(resolveCropRect(w, h, next, cropOptionsForWidth(w)))
+    onRectChange(
+      resolveCropRect(w, h, next, cropOptionsForWidth(w, aspect)),
+    )
   }
 
   const endDrag = (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -122,7 +134,7 @@ export function CropFrame({
     const el = viewportRef.current
     if (!el) return
     const { clientWidth: w, clientHeight: h } = el
-    onRectChange(computeCropRect(w, h, cropOptionsForWidth(w)))
+    onRectChange(computeCropRect(w, h, cropOptionsForWidth(w, aspect)))
   }
 
   if (!rect || hidden) return null
@@ -130,7 +142,7 @@ export function CropFrame({
   const { x, y, width, height } = rect
 
   return (
-    <div className="crop-overlay" aria-hidden={false}>
+    <div className="crop-overlay">
       <div
         className={`crop-frame ${dragging ? 'crop-frame--dragging' : ''}`}
         style={{
@@ -140,7 +152,9 @@ export function CropFrame({
           height,
         }}
       >
-        <span className="crop-label">导出范围 · 16:9</span>
+        <span className="crop-label">
+          App Store · {preset.shortLabel}
+        </span>
         <span className="crop-tick crop-tick--tl" />
         <span className="crop-tick crop-tick--tr" />
         <span className="crop-tick crop-tick--bl" />
@@ -150,7 +164,7 @@ export function CropFrame({
           type="button"
           className="crop-drag-handle"
           aria-label="拖动导出范围框"
-          title="拖动调整导出位置"
+          title="拖动调整导出位置（双击复位）"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}

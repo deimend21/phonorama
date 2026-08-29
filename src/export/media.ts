@@ -1,21 +1,22 @@
 import * as THREE from 'three'
-import { CROP_ASPECT, computeCropRect, type CropRect } from './cropFrame'
+import { computeCropRect, type CropRect } from './cropFrame'
 
 export type PngExportOptions = {
   transparent: boolean
   solidColor?: string
-  /** Long edge in pixels (16:9 output). Default 1920 showcase size. */
-  longEdge?: number
   /**
    * Crop rect in CSS pixels relative to the WebGL canvas / viewport.
-   * If omitted, a centered 16:9 rect is derived from the canvas size.
+   * If omitted, a centered rect is derived from the canvas size.
    */
   cropRect?: CropRect
+  /** Exact App Store output size (required for Connect upload). */
+  outputWidth: number
+  outputHeight: number
 }
 
 /**
- * Render the 3D scene and download a 16:9 PNG of the crop frame only
- * (no editor chrome — we only read the WebGL canvas).
+ * Render the 3D scene and download a PNG of the crop frame only
+ * at exact App Store pixel dimensions (no editor chrome).
  */
 export async function exportPng(
   gl: THREE.WebGLRenderer,
@@ -23,18 +24,17 @@ export async function exportPng(
   camera: THREE.Camera,
   options: PngExportOptions,
 ): Promise<void> {
-  const longEdge = options.longEdge ?? 1920
   const canvas = gl.domElement
   const cssW = canvas.clientWidth
   const cssH = canvas.clientHeight
 
+  const outW = options.outputWidth
+  const outH = options.outputHeight
+  const aspect = outW / outH
+
   const crop =
     options.cropRect ??
-    computeCropRect(cssW, cssH)
-
-  // Fixed 16:9 showcase output
-  const outW = longEdge
-  const outH = Math.round(longEdge / CROP_ASPECT)
+    computeCropRect(cssW, cssH, { aspect })
 
   // Render the full viewport large enough that the crop region maps to outW×outH
   const fullW = Math.max(1, Math.round(outW * (cssW / Math.max(1, crop.width))))
@@ -51,6 +51,8 @@ export async function exportPng(
     camera instanceof THREE.PerspectiveCamera ? camera.aspect : null
 
   try {
+    // App Store rejects alpha / transparency — always bake an opaque PNG
+    // unless the caller explicitly wants transparent (non–App Store use).
     if (options.transparent) {
       scene.background = null
       gl.setClearColor(0x000000, 0)
@@ -80,7 +82,11 @@ export async function exportPng(
     const ctx = offscreen.getContext('2d')
     if (!ctx) throw new Error('2D context unavailable')
 
-    // WebGL canvas → 2D: origin top-left matches drawImage for the color buffer
+    if (!options.transparent) {
+      ctx.fillStyle = options.solidColor ?? '#E8EAED'
+      ctx.fillRect(0, 0, outW, outH)
+    }
+
     ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, outW, outH)
 
     const blob = await new Promise<Blob | null>((resolve) =>
@@ -88,7 +94,10 @@ export async function exportPng(
     )
     if (!blob) throw new Error('PNG export failed')
 
-    downloadBlob(blob, `phonorama-${Date.now()}.png`)
+    downloadBlob(
+      blob,
+      `phonorama-appstore-${outW}x${outH}-${Date.now()}.png`,
+    )
   } finally {
     scene.background = prevBg
     gl.setClearColor(prevClearColor, prevClearAlpha)
@@ -140,7 +149,6 @@ export type VideoExportOptions = {
 
 /**
  * Record a short cinematic clip from the WebGL canvas via MediaRecorder.
- * Already 16:9 WebGL-only (no editor chrome).
  */
 export async function exportVideo(
   gl: THREE.WebGLRenderer,
