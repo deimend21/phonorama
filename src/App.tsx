@@ -1,5 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { CropFrame, cropOptionsForWidth } from './components/CropFrame'
+import { computeCropRect } from './export/cropFrame'
 import {
   StudioScene,
   type StudioHandle,
@@ -18,6 +20,7 @@ type BgId = (typeof BG_PRESETS)[number]['id']
 export default function App() {
   const studioRef = useRef<StudioHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const viewportRef = useRef<HTMLElement | null>(null)
 
   const [bgId, setBgId] = useState<BgId>('gray')
   const [transparentBg, setTransparentBg] = useState(false)
@@ -26,6 +29,7 @@ export default function App() {
   const [videoProgress, setVideoProgress] = useState(0)
   const [toast, setToast] = useState<string | null>(null)
   const [showHint, setShowHint] = useState(true)
+  const [hideCrop, setHideCrop] = useState(false)
 
   const bgColor = BG_PRESETS.find((b) => b.id === bgId)?.color ?? '#E8EAED'
 
@@ -51,7 +55,6 @@ export default function App() {
     [showToast],
   )
 
-  // Paste support
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items
@@ -81,15 +84,27 @@ export default function App() {
   const handleExportPng = async () => {
     if (!studioRef.current || busy) return
     setBusy('png')
+    setHideCrop(true)
+    await new Promise<void>((r) => requestAnimationFrame(() => r()))
     try {
+      const vp = viewportRef.current
+      const cropRect = vp
+        ? computeCropRect(
+            vp.clientWidth,
+            vp.clientHeight,
+            cropOptionsForWidth(vp.clientWidth),
+          )
+        : undefined
       await studioRef.current.exportPng({
         transparent: transparentBg,
         solidColor: bgColor,
+        cropRect,
       })
       showToast('图片已导出')
     } catch {
       showToast('导出图片失败')
     } finally {
+      setHideCrop(false)
       setBusy(null)
     }
   }
@@ -98,6 +113,7 @@ export default function App() {
     if (!studioRef.current || busy) return
     setBusy('video')
     setVideoProgress(0)
+    setHideCrop(true)
     try {
       await studioRef.current.exportVideo((t) => setVideoProgress(t))
       showToast('视频已导出')
@@ -105,6 +121,7 @@ export default function App() {
       console.error(err)
       showToast('导出视频失败（浏览器可能不支持录制）')
     } finally {
+      setHideCrop(false)
       setBusy(null)
       setVideoProgress(0)
     }
@@ -178,7 +195,7 @@ export default function App() {
         </nav>
       </header>
 
-      <main className="viewport">
+      <main className="viewport" ref={viewportRef}>
         <Canvas
           shadows
           dpr={[1, 2]}
@@ -199,6 +216,8 @@ export default function App() {
           </Suspense>
         </Canvas>
 
+        <CropFrame viewportRef={viewportRef} hidden={hideCrop || !!showHint} />
+
         {showHint && (
           <div className="hint" role="dialog" aria-label="操作提示">
             <div className="hint-title">视口操作</div>
@@ -216,7 +235,11 @@ export default function App() {
                 <kbd>粘贴 / 拖放</kbd> 导入截图
               </li>
             </ul>
-            <button type="button" className="btn btn-ghost hint-close" onClick={() => setShowHint(false)}>
+            <button
+              type="button"
+              className="btn btn-ghost hint-close"
+              onClick={() => setShowHint(false)}
+            >
               知道了
             </button>
           </div>

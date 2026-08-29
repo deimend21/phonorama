@@ -18,7 +18,11 @@ import { loadTextureFromUrl } from './texture'
 export type StudioHandle = {
   resetCamera: () => void
   setScreenTexture: (tex: THREE.Texture) => void
-  exportPng: (opts: { transparent: boolean; solidColor: string }) => Promise<void>
+  exportPng: (opts: {
+    transparent: boolean
+    solidColor: string
+    cropRect?: { x: number; y: number; width: number; height: number }
+  }) => Promise<void>
   exportVideo: (onProgress: (t: number) => void) => Promise<void>
   getPhoneGroup: () => THREE.Group | null
 }
@@ -172,6 +176,7 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
         transparent: opts.transparent,
         solidColor: opts.solidColor,
         longEdge: 1920,
+        cropRect: opts.cropRect,
       })
     },
     exportVideo: async (onProgress) => {

@@ -1,14 +1,21 @@
 import * as THREE from 'three'
+import { CROP_ASPECT, computeCropRect, type CropRect } from './cropFrame'
 
 export type PngExportOptions = {
   transparent: boolean
   solidColor?: string
-  /** Long edge in pixels */
+  /** Long edge in pixels (16:9 output). Default 1920. */
   longEdge?: number
+  /**
+   * Crop rect in CSS pixels relative to the WebGL canvas / viewport.
+   * If omitted, a centered 16:9 rect is derived from the canvas size.
+   */
+  cropRect?: CropRect
 }
 
 /**
- * Render the current R3F scene to a high-res PNG and trigger download.
+ * Render the 3D scene and download a 16:9 PNG of the crop frame only
+ * (no editor chrome — we only read the WebGL canvas).
  */
 export async function exportPng(
   gl: THREE.WebGLRenderer,
@@ -18,17 +25,20 @@ export async function exportPng(
 ): Promise<void> {
   const longEdge = options.longEdge ?? 1920
   const canvas = gl.domElement
-  const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight)
+  const cssW = canvas.clientWidth
+  const cssH = canvas.clientHeight
 
-  let width: number
-  let height: number
-  if (aspect >= 1) {
-    width = longEdge
-    height = Math.round(longEdge / aspect)
-  } else {
-    height = longEdge
-    width = Math.round(longEdge * aspect)
-  }
+  const crop =
+    options.cropRect ??
+    computeCropRect(cssW, cssH)
+
+  // Fixed 16:9 showcase output
+  const outW = longEdge
+  const outH = Math.round(longEdge / CROP_ASPECT)
+
+  // Render the full viewport large enough that the crop region maps to outW×outH
+  const fullW = Math.max(1, Math.round(outW * (cssW / Math.max(1, crop.width))))
+  const fullH = Math.max(1, Math.round(outH * (cssH / Math.max(1, crop.height))))
 
   const prevSize = new THREE.Vector2()
   gl.getSize(prevSize)
@@ -37,8 +47,8 @@ export async function exportPng(
   const prevClearColor = new THREE.Color()
   gl.getClearColor(prevClearColor)
   const prevBg = scene.background
-
-  const bgBackup = scene.background
+  const prevAspect =
+    camera instanceof THREE.PerspectiveCamera ? camera.aspect : null
 
   try {
     if (options.transparent) {
@@ -50,21 +60,44 @@ export async function exportPng(
       gl.setClearColor(color, 1)
     }
 
+    if (camera instanceof THREE.PerspectiveCamera) {
+      camera.aspect = cssW / Math.max(1, cssH)
+      camera.updateProjectionMatrix()
+    }
+
     gl.setPixelRatio(1)
-    gl.setSize(width, height, false)
+    gl.setSize(fullW, fullH, false)
     gl.render(scene, camera)
 
+    const sx = Math.round((crop.x / cssW) * fullW)
+    const sy = Math.round((crop.y / cssH) * fullH)
+    const sw = Math.round((crop.width / cssW) * fullW)
+    const sh = Math.round((crop.height / cssH) * fullH)
+
+    const offscreen = document.createElement('canvas')
+    offscreen.width = outW
+    offscreen.height = outH
+    const ctx = offscreen.getContext('2d')
+    if (!ctx) throw new Error('2D context unavailable')
+
+    // WebGL canvas → 2D: origin top-left matches drawImage for the color buffer
+    ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, outW, outH)
+
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), 'image/png'),
+      offscreen.toBlob((b) => resolve(b), 'image/png'),
     )
     if (!blob) throw new Error('PNG export failed')
 
     downloadBlob(blob, `phonorama-${Date.now()}.png`)
   } finally {
-    scene.background = bgBackup ?? prevBg
+    scene.background = prevBg
     gl.setClearColor(prevClearColor, prevClearAlpha)
     gl.setPixelRatio(prevPixelRatio)
     gl.setSize(prevSize.x, prevSize.y, false)
+    if (camera instanceof THREE.PerspectiveCamera && prevAspect != null) {
+      camera.aspect = prevAspect
+      camera.updateProjectionMatrix()
+    }
     gl.render(scene, camera)
   }
 }
@@ -99,21 +132,15 @@ export type VideoExportOptions = {
   fps?: number
   width?: number
   height?: number
-  /** Called with 0–1 progress */
   onProgress?: (t: number) => void
-  /**
-   * Animate the scene each frame. Receives normalized eased time 0–1
-   * and must return a cleanup/restore when recording ends (handled by caller).
-   */
   onFrame: (t: number, dt: number) => void
-  /** Called once before recording starts so pose can be cached */
   onStart?: () => void
-  /** Restore state after recording */
   onEnd?: () => void
 }
 
 /**
  * Record a short cinematic clip from the WebGL canvas via MediaRecorder.
+ * Already 16:9 WebGL-only (no editor chrome).
  */
 export async function exportVideo(
   gl: THREE.WebGLRenderer,
@@ -129,8 +156,15 @@ export async function exportVideo(
   const prevSize = new THREE.Vector2()
   gl.getSize(prevSize)
   const prevPixelRatio = gl.getPixelRatio()
+  const prevAspect =
+    camera instanceof THREE.PerspectiveCamera ? camera.aspect : null
 
   const { mimeType, ext } = pickRecorderMime()
+
+  if (camera instanceof THREE.PerspectiveCamera) {
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+  }
 
   gl.setPixelRatio(1)
   gl.setSize(width, height, false)
@@ -159,7 +193,6 @@ export async function exportVideo(
   const totalFrames = Math.round(durationSec * fps)
   const frameDuration = 1000 / fps
 
-  // Ease in-out cubic
   const ease = (x: number) =>
     x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
 
@@ -169,7 +202,6 @@ export async function exportVideo(
     options.onFrame(t, frameDuration / 1000)
     gl.render(scene, camera)
     options.onProgress?.(rawT)
-    // Always yield a frame slot so captureStream can sample the canvas
     await sleep(frameDuration)
   }
 
@@ -177,13 +209,16 @@ export async function exportVideo(
   recorder.stop()
   await stopped
 
-  // Stop tracks
   stream.getTracks().forEach((tr) => tr.stop())
 
   options.onEnd?.()
 
   gl.setPixelRatio(prevPixelRatio)
   gl.setSize(prevSize.x, prevSize.y, false)
+  if (camera instanceof THREE.PerspectiveCamera && prevAspect != null) {
+    camera.aspect = prevAspect
+    camera.updateProjectionMatrix()
+  }
   gl.render(scene, camera)
 
   const blob = new Blob(chunks, { type: mimeType || 'video/webm' })
