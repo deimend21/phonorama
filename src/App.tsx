@@ -13,6 +13,13 @@ import {
   type StudioHandle,
 } from './phone/StudioScene'
 import { isSupportedImage, loadTextureFromFile } from './phone/texture'
+import {
+  createSavedView,
+  loadSavedViews,
+  MAX_SAVED_VIEWS,
+  persistSavedViews,
+  type SavedView,
+} from './views/storage'
 import './App.css'
 
 const BG_PRESETS = [
@@ -27,6 +34,7 @@ export default function App() {
   const studioRef = useRef<StudioHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const viewportRef = useRef<HTMLElement | null>(null)
+  const saveNameRef = useRef<HTMLInputElement>(null)
 
   const [bgId, setBgId] = useState<BgId>('gray')
   const [transparentBg, setTransparentBg] = useState(false)
@@ -39,6 +47,9 @@ export default function App() {
   const [cropRect, setCropRect] = useState<CropRect | null>(null)
   const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 })
   const [presetId, setPresetId] = useState<AppStorePresetId>(DEFAULT_PRESET_ID)
+  const [savedViews, setSavedViews] = useState<SavedView[]>(() => loadSavedViews())
+  const [showSaveDialog, setShowSaveDialog] = useState(false)
+  const [saveName, setSaveName] = useState('')
 
   const bgColor = BG_PRESETS.find((b) => b.id === bgId)?.color ?? '#E8EAED'
   const preset = getPreset(presetId)
@@ -84,10 +95,17 @@ export default function App() {
     return () => window.removeEventListener('paste', onPaste)
   }, [importFile])
 
-  // Changing preset resets drag offset so the new portrait frame re-centers
   useEffect(() => {
     setCropOffset({ x: 0, y: 0 })
   }, [presetId])
+
+  useEffect(() => {
+    if (showSaveDialog) {
+      const n = savedViews.length + 1
+      setSaveName(`视角 ${n}`)
+      window.setTimeout(() => saveNameRef.current?.select(), 30)
+    }
+  }, [showSaveDialog, savedViews.length])
 
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault()
@@ -96,13 +114,39 @@ export default function App() {
     if (file) void importFile(file)
   }
 
+  const commitSaveView = () => {
+    const pose = studioRef.current?.getPose()
+    if (!pose) return
+    if (savedViews.length >= MAX_SAVED_VIEWS) {
+      showToast(`最多保存 ${MAX_SAVED_VIEWS} 个视角`)
+      return
+    }
+    const view = createSavedView(saveName, pose)
+    const next = [view, ...savedViews].slice(0, MAX_SAVED_VIEWS)
+    setSavedViews(next)
+    persistSavedViews(next)
+    setShowSaveDialog(false)
+    showToast(`已保存「${view.name}」`)
+  }
+
+  const restoreView = (view: SavedView) => {
+    studioRef.current?.applyPose(view, 300)
+    showToast(`已切换到「${view.name}」`)
+  }
+
+  const deleteView = (id: string) => {
+    const next = savedViews.filter((v) => v.id !== id)
+    setSavedViews(next)
+    persistSavedViews(next)
+    showToast('视角已删除')
+  }
+
   const handleExportPng = async () => {
     if (!studioRef.current || busy) return
     setBusy('png')
     setHideCrop(true)
     await new Promise<void>((r) => requestAnimationFrame(() => r()))
     try {
-      // App Store Connect rejects transparent / alpha PNGs
       await studioRef.current.exportPng({
         transparent: false,
         solidColor: bgColor,
@@ -172,6 +216,14 @@ export default function App() {
             disabled={!!busy}
           >
             重置视角
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setShowSaveDialog(true)}
+            disabled={!!busy}
+          >
+            保存视角
           </button>
           <div className="axis-snaps" role="group" aria-label="轴向归零">
             <span className="axis-snaps-label">轴归零</span>
@@ -274,7 +326,7 @@ export default function App() {
                 <kbd>拖动按钮</kbd> 移动导出框
               </li>
               <li>
-                <kbd>X/Y/Z→0</kbd> 单轴归零矫正
+                <kbd>保存视角</kbd> 命名并复用
               </li>
             </ul>
             <button
@@ -284,6 +336,36 @@ export default function App() {
             >
               知道了
             </button>
+          </div>
+        )}
+
+        {showSaveDialog && (
+          <div className="save-dialog" role="dialog" aria-label="保存视角">
+            <div className="save-dialog-title">视角名称</div>
+            <input
+              ref={saveNameRef}
+              className="save-dialog-input"
+              value={saveName}
+              maxLength={32}
+              placeholder="视角 1"
+              onChange={(e) => setSaveName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitSaveView()
+                if (e.key === 'Escape') setShowSaveDialog(false)
+              }}
+            />
+            <div className="save-dialog-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowSaveDialog(false)}
+              >
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" onClick={commitSaveView}>
+                保存
+              </button>
+            </div>
           </div>
         )}
 
@@ -299,6 +381,38 @@ export default function App() {
               <span className="dropzone-title">点击上传</span>
               <span className="dropzone-sub">拖放或粘贴 PNG / JPG / WebP</span>
             </button>
+          </section>
+
+          <section className="panel">
+            <h3>已保存视角</h3>
+            {savedViews.length === 0 ? (
+              <p className="panel-hint">点击「保存视角」记下当前构图</p>
+            ) : (
+              <ul className="view-list">
+                {savedViews.map((view) => (
+                  <li key={view.id} className="view-item">
+                    <button
+                      type="button"
+                      className="view-item-name"
+                      onClick={() => restoreView(view)}
+                      disabled={!!busy}
+                      title="点击恢复此视角"
+                    >
+                      {view.name}
+                    </button>
+                    <button
+                      type="button"
+                      className="view-item-delete"
+                      aria-label={`删除 ${view.name}`}
+                      onClick={() => deleteView(view.id)}
+                      disabled={!!busy}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
           <section className="panel">

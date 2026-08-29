@@ -11,6 +11,7 @@ import {
 } from 'react'
 import * as THREE from 'three'
 import { exportPng, exportVideo } from '../export/media'
+import type { SavedViewPose } from '../views/storage'
 import { IPhone } from './IPhone'
 import { PHONE } from './dimensions'
 import { loadTextureFromUrl } from './texture'
@@ -19,6 +20,9 @@ export type StudioHandle = {
   resetCamera: () => void
   /** Snap one phone rotation axis to 0 (radians) for straightening. */
   snapAxis: (axis: 'x' | 'y' | 'z') => void
+  getPose: () => SavedViewPose
+  /** Restore a saved pose with a short ease (~300ms). */
+  applyPose: (pose: SavedViewPose, durationMs?: number) => void
   setScreenTexture: (tex: THREE.Texture) => void
   exportPng: (opts: {
     transparent: boolean
@@ -45,6 +49,13 @@ const DEFAULT_EULER = {
 
 const ZOOM = { min: 1.6, max: 4.2, default: 2.55 }
 
+type PoseAnim = {
+  from: SavedViewPose
+  to: SavedViewPose
+  startMs: number
+  durationMs: number
+}
+
 export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
   { bgColor, recording },
   ref,
@@ -64,6 +75,7 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
   const spaceDown = useRef(false)
   const pan = useRef({ x: 0, y: 0 })
   const targetPan = useRef({ x: 0, y: 0 })
+  const poseAnim = useRef<PoseAnim | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -99,6 +111,7 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
 
     const onPointerDown = (e: PointerEvent) => {
       if (recording) return
+      poseAnim.current = null
       dragging.current = true
       last.current = { x: e.clientX, y: e.clientY }
       el.setPointerCapture(e.pointerId)
@@ -132,6 +145,7 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
     }
     const onWheel = (e: WheelEvent) => {
       if (recording) return
+      poseAnim.current = null
       e.preventDefault()
       targetDistance.current = THREE.MathUtils.clamp(
         targetDistance.current + e.deltaY * 0.0022,
@@ -161,6 +175,7 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
 
   useImperativeHandle(ref, () => ({
     resetCamera: () => {
+      poseAnim.current = null
       targetRot.current = { ...DEFAULT_EULER }
       rot.current = { ...DEFAULT_EULER }
       velocity.current = { x: 0, y: 0 }
@@ -170,6 +185,7 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
       pan.current = { x: 0, y: 0 }
     },
     snapAxis: (axis) => {
+      poseAnim.current = null
       targetRot.current[axis] = 0
       rot.current[axis] = 0
       if (axis === 'x' || axis === 'y') {
@@ -177,6 +193,35 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
       }
       if (phoneRef.current) {
         phoneRef.current.rotation[axis] = 0
+      }
+    },
+    getPose: () => ({
+      rotation: { ...rot.current },
+      distance: distance.current,
+      pan: { ...pan.current },
+    }),
+    applyPose: (pose, durationMs = 300) => {
+      velocity.current = { x: 0, y: 0 }
+      poseAnim.current = {
+        from: {
+          rotation: { ...rot.current },
+          distance: distance.current,
+          pan: { ...pan.current },
+        },
+        to: {
+          rotation: {
+            x: THREE.MathUtils.clamp(pose.rotation.x, -1.15, 1.15),
+            y: pose.rotation.y,
+            z: pose.rotation.z,
+          },
+          distance: THREE.MathUtils.clamp(pose.distance, ZOOM.min, ZOOM.max),
+          pan: {
+            x: THREE.MathUtils.clamp(pose.pan.x, -0.6, 0.6),
+            y: THREE.MathUtils.clamp(pose.pan.y, -0.4, 0.4),
+          },
+        },
+        startMs: performance.now(),
+        durationMs,
       }
     },
     setScreenTexture: (tex: THREE.Texture) => {
@@ -198,29 +243,32 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
       const group = phoneRef.current
       if (!group) return
 
+      // Gentle product-shot pan from the CURRENT pose — not a full orbit
       const baseY = rot.current.y
       const baseX = rot.current.x
-      const sweep = 0.85
+      const baseZ = rot.current.z
+      const yawArc = THREE.MathUtils.degToRad(30) // ~30° total from current
+      const tiltAmp = THREE.MathUtils.degToRad(3)
 
       await exportVideo(gl, scene, camera, {
-        durationSec: 5,
+        durationSec: 4.5,
         fps: 30,
         width: 1920,
         height: 1080,
         onProgress,
         onStart: () => {
-          group.rotation.x = baseX
-          group.rotation.y = baseY
+          group.rotation.set(baseX, baseY, baseZ)
         },
         onFrame: (t) => {
-          group.rotation.y = baseY - sweep / 2 + sweep * t
-          group.rotation.x = baseX + Math.sin(t * Math.PI) * 0.06
+          group.rotation.y = baseY + yawArc * t
+          group.rotation.x = baseX + Math.sin(t * Math.PI) * tiltAmp
+          group.rotation.z = baseZ
         },
         onEnd: () => {
-          group.rotation.x = rot.current.x
-          group.rotation.y = rot.current.y
-          targetRot.current.y = rot.current.y
-          targetRot.current.x = rot.current.x
+          group.rotation.set(baseX, baseY, baseZ)
+          rot.current = { x: baseX, y: baseY, z: baseZ }
+          targetRot.current = { x: baseX, y: baseY, z: baseZ }
+          velocity.current = { x: 0, y: 0 }
         },
       })
     },
@@ -288,6 +336,7 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
         targetPan={targetPan}
         dragging={dragging}
         recording={recording}
+        poseAnim={poseAnim}
       />
 
       <group ref={pivotRef}>
@@ -318,6 +367,10 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
   )
 })
 
+function easeInOutCubic(x: number) {
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
+}
+
 function PhoneAnimator({
   phoneRef,
   pivotRef,
@@ -330,6 +383,7 @@ function PhoneAnimator({
   targetPan,
   dragging,
   recording,
+  poseAnim,
 }: {
   phoneRef: RefObject<THREE.Group | null>
   pivotRef: RefObject<THREE.Group | null>
@@ -342,35 +396,56 @@ function PhoneAnimator({
   targetPan: MutableRefObject<{ x: number; y: number }>
   dragging: MutableRefObject<boolean>
   recording: boolean
+  poseAnim: MutableRefObject<PoseAnim | null>
 }) {
   const { camera } = useThree()
 
   useFrame((_, delta) => {
     if (recording) return
 
-    if (!dragging.current) {
-      velocity.current.x *= 0.92
-      velocity.current.y *= 0.92
-      if (Math.abs(velocity.current.x) > 0.00005 || Math.abs(velocity.current.y) > 0.00005) {
-        targetRot.current.x = THREE.MathUtils.clamp(
-          targetRot.current.x + velocity.current.x,
-          -1.15,
-          1.15,
-        )
-        targetRot.current.y += velocity.current.y
-      }
-    }
+    const anim = poseAnim.current
+    if (anim) {
+      const u = Math.min(1, (performance.now() - anim.startMs) / anim.durationMs)
+      const e = easeInOutCubic(u)
+      rot.current.x = THREE.MathUtils.lerp(anim.from.rotation.x, anim.to.rotation.x, e)
+      rot.current.y = THREE.MathUtils.lerp(anim.from.rotation.y, anim.to.rotation.y, e)
+      rot.current.z = THREE.MathUtils.lerp(anim.from.rotation.z, anim.to.rotation.z, e)
+      distance.current = THREE.MathUtils.lerp(anim.from.distance, anim.to.distance, e)
+      pan.current.x = THREE.MathUtils.lerp(anim.from.pan.x, anim.to.pan.x, e)
+      pan.current.y = THREE.MathUtils.lerp(anim.from.pan.y, anim.to.pan.y, e)
 
-    const lerp = 1 - Math.pow(0.001, delta)
-    rot.current.x = THREE.MathUtils.lerp(rot.current.x, targetRot.current.x, lerp)
-    rot.current.y = THREE.MathUtils.lerp(rot.current.y, targetRot.current.y, lerp)
-    distance.current = THREE.MathUtils.lerp(
-      distance.current,
-      targetDistance.current,
-      lerp,
-    )
-    pan.current.x = THREE.MathUtils.lerp(pan.current.x, targetPan.current.x, lerp)
-    pan.current.y = THREE.MathUtils.lerp(pan.current.y, targetPan.current.y, lerp)
+      if (u >= 1) {
+        targetRot.current = { ...anim.to.rotation }
+        targetDistance.current = anim.to.distance
+        targetPan.current = { ...anim.to.pan }
+        poseAnim.current = null
+      }
+    } else {
+      if (!dragging.current) {
+        velocity.current.x *= 0.92
+        velocity.current.y *= 0.92
+        if (Math.abs(velocity.current.x) > 0.00005 || Math.abs(velocity.current.y) > 0.00005) {
+          targetRot.current.x = THREE.MathUtils.clamp(
+            targetRot.current.x + velocity.current.x,
+            -1.15,
+            1.15,
+          )
+          targetRot.current.y += velocity.current.y
+        }
+      }
+
+      const lerp = 1 - Math.pow(0.001, delta)
+      rot.current.x = THREE.MathUtils.lerp(rot.current.x, targetRot.current.x, lerp)
+      rot.current.y = THREE.MathUtils.lerp(rot.current.y, targetRot.current.y, lerp)
+      rot.current.z = THREE.MathUtils.lerp(rot.current.z, targetRot.current.z, lerp)
+      distance.current = THREE.MathUtils.lerp(
+        distance.current,
+        targetDistance.current,
+        lerp,
+      )
+      pan.current.x = THREE.MathUtils.lerp(pan.current.x, targetPan.current.x, lerp)
+      pan.current.y = THREE.MathUtils.lerp(pan.current.y, targetPan.current.y, lerp)
+    }
 
     if (phoneRef.current) {
       phoneRef.current.rotation.x = rot.current.x
