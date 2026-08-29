@@ -23,8 +23,7 @@ function createScreenGeometry(width: number, height: number, radius: number) {
   shape.quadraticCurveTo(-w, h, -w, h - r)
   shape.lineTo(-w, -h + r)
   shape.quadraticCurveTo(-w, -h, -w + r, -h)
-  const geo = new THREE.ShapeGeometry(shape, 24)
-  // ShapeGeometry lies in XY; remap UVs to full 0–1 over the rect bounds
+  const geo = new THREE.ShapeGeometry(shape, 32)
   const uv = geo.attributes.uv
   for (let i = 0; i < uv.count; i++) {
     const x = geo.attributes.position.getX(i)
@@ -37,23 +36,17 @@ function createScreenGeometry(width: number, height: number, radius: number) {
 
 function SideButton({
   position,
-  rotation,
   size,
   color,
 }: {
   position: [number, number, number]
-  rotation?: [number, number, number]
   size: [number, number, number]
   color: string
 }) {
   return (
-    <mesh position={position} rotation={rotation} castShadow>
+    <mesh position={position} castShadow>
       <boxGeometry args={size} />
-      <meshStandardMaterial
-        color={color}
-        metalness={0.85}
-        roughness={0.28}
-      />
+      <meshStandardMaterial color={color} metalness={0.85} roughness={0.28} />
     </mesh>
   )
 }
@@ -67,26 +60,21 @@ function CameraLens({
 }) {
   return (
     <group position={position}>
-      {/* Outer metal ring */}
       <mesh>
         <cylinderGeometry args={[radius, radius, 0.006, 48]} />
         <meshStandardMaterial color="#2C2E32" metalness={0.9} roughness={0.25} />
       </mesh>
-      {/* Glass */}
       <mesh position={[0, 0.004, 0]}>
         <cylinderGeometry args={[radius * 0.78, radius * 0.78, 0.003, 48]} />
         <meshPhysicalMaterial
           color="#0A0C10"
           metalness={0.2}
           roughness={0.05}
-          transmission={0.15}
-          thickness={0.02}
           clearcoat={1}
           clearcoatRoughness={0.05}
           reflectivity={1}
         />
       </mesh>
-      {/* Specular catch */}
       <mesh position={[radius * 0.22, 0.006, radius * 0.15]} rotation={[Math.PI / 2, 0, 0]}>
         <circleGeometry args={[radius * 0.18, 24]} />
         <meshBasicMaterial color="#6A7A90" transparent opacity={0.35} />
@@ -105,18 +93,12 @@ function CameraBump({ finish }: { finish: PhoneFinish }) {
   return (
     <group position={[-PHONE.width * 0.22, PHONE.height * 0.28, backZ - bumpD / 2]}>
       <RoundedBox args={[bumpW, bumpH, bumpD]} radius={0.055} smoothness={8} castShadow>
-        <meshStandardMaterial
-          color={colors.frame}
-          metalness={0.88}
-          roughness={0.32}
-        />
+        <meshStandardMaterial color={colors.frame} metalness={0.88} roughness={0.32} />
       </RoundedBox>
-      {/* Lenses sit on the bump facing outward (-Z) */}
       <group rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -bumpD / 2 - 0.001]}>
         <CameraLens position={[-0.055, 0, 0.055]} radius={0.038} />
         <CameraLens position={[0.055, 0, 0.055]} radius={0.038} />
         <CameraLens position={[-0.055, 0, -0.055]} radius={0.038} />
-        {/* Flash */}
         <mesh position={[0.055, 0.002, -0.055]}>
           <cylinderGeometry args={[0.016, 0.016, 0.004, 32]} />
           <meshStandardMaterial
@@ -126,7 +108,6 @@ function CameraBump({ finish }: { finish: PhoneFinish }) {
             roughness={0.4}
           />
         </mesh>
-        {/* Mic */}
         <mesh position={[0.0, 0.002, -0.01]}>
           <cylinderGeometry args={[0.006, 0.006, 0.003, 16]} />
           <meshStandardMaterial color="#111" roughness={0.8} />
@@ -143,30 +124,42 @@ function CameraBump({ finish }: { finish: PhoneFinish }) {
 export function IPhone({ screenTexture, finish = 'white' }: Props) {
   const colors = FINISHES[finish]
 
-  const screenMat = useMemo(() => {
-    const mat = new THREE.MeshPhysicalMaterial({
-      color: '#050608',
-      metalness: 0.1,
-      roughness: 0.12,
-      clearcoat: 1,
-      clearcoatRoughness: 0.08,
-      reflectivity: 0.9,
-      envMapIntensity: 1.1,
-    })
-    return mat
-  }, [])
+  const screenMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#111111',
+        map: null,
+        roughness: 0.35,
+        metalness: 0.0,
+        envMapIntensity: 0.25,
+      }),
+    [],
+  )
 
   useEffect(() => {
     if (screenTexture) {
       screenMat.map = screenTexture
       screenMat.color.set('#ffffff')
+      screenMat.emissiveMap = screenTexture
+      screenMat.emissive.set('#ffffff')
+      screenMat.emissiveIntensity = 0.35
       screenMat.needsUpdate = true
     } else {
       screenMat.map = null
-      screenMat.color.set('#050608')
+      screenMat.emissiveMap = null
+      screenMat.color.set('#111111')
+      screenMat.emissive.set('#000000')
+      screenMat.emissiveIntensity = 0
       screenMat.needsUpdate = true
     }
   }, [screenTexture, screenMat])
+
+  useEffect(
+    () => () => {
+      screenMat.dispose()
+    },
+    [screenMat],
+  )
 
   const screenW = PHONE.screenWidth
   const screenH = PHONE.screenHeight
@@ -214,7 +207,7 @@ export function IPhone({ screenTexture, finish = 'white' }: Props) {
         />
       </RoundedBox>
 
-      {/* Apple-logo-like subtle circle (abstract, not trademarked glyph) */}
+      {/* Abstract back mark */}
       <mesh position={[0, 0.05, -PHONE.depth / 2 - 0.001]} rotation={[Math.PI, 0, 0]}>
         <circleGeometry args={[0.055, 48]} />
         <meshStandardMaterial
@@ -226,67 +219,56 @@ export function IPhone({ screenTexture, finish = 'white' }: Props) {
         />
       </mesh>
 
-      {/* Black display bezel under glass */}
+      {/*
+        Display stack sits just in front of the solid chassis so the
+        screenshot is not occluded by the opaque titanium body.
+      */}
       <RoundedBox
-        args={[screenW + 0.004, screenH + 0.004, 0.002]}
+        args={[screenW + 0.006, screenH + 0.006, 0.003]}
         radius={PHONE.screenRadius}
         smoothness={12}
-        position={[0, 0, frontZ - 0.008]}
+        position={[0, 0, frontZ + 0.001]}
       >
         <meshStandardMaterial color="#050505" roughness={0.9} metalness={0} />
       </RoundedBox>
 
       {/* Screen content — flat rounded plane with correct UVs */}
-      <mesh
-        geometry={screenGeo}
-        position={[0, 0, frontZ - 0.006]}
-        material={screenMat}
-      />
+      <mesh geometry={screenGeo} position={[0, 0, frontZ + 0.003]} material={screenMat} />
 
-      {/* Cover glass with reflections */}
-      <RoundedBox
-        args={[screenW + 0.002, screenH + 0.002, 0.002]}
-        radius={PHONE.screenRadius - 0.002}
-        smoothness={12}
-        position={[0, 0, frontZ - 0.0035]}
-      >
+      {/* Subtle glass sheen (no transmission — keeps screenshot readable) */}
+      <mesh geometry={screenGeo} position={[0, 0, frontZ + 0.0042]}>
         <meshPhysicalMaterial
           color="#ffffff"
           metalness={0}
-          roughness={0.02}
-          transmission={0.92}
-          thickness={0.01}
-          ior={1.5}
+          roughness={0.05}
           clearcoat={1}
-          clearcoatRoughness={0.02}
+          clearcoatRoughness={0.05}
           transparent
-          opacity={0.15}
-          envMapIntensity={1.4}
+          opacity={0.07}
+          envMapIntensity={1.5}
           depthWrite={false}
         />
-      </RoundedBox>
+      </mesh>
 
       {/* Dynamic Island — horizontal pill */}
       <mesh
-        position={[0, screenH / 2 - 0.055, frontZ - 0.0045]}
+        position={[0, screenH / 2 - 0.055, frontZ + 0.005]}
         rotation={[0, 0, Math.PI / 2]}
       >
         <capsuleGeometry args={[0.016, 0.078, 8, 24]} />
         <meshStandardMaterial color="#000000" roughness={0.35} metalness={0.2} />
       </mesh>
-      {/* Island sensors hint */}
-      <mesh position={[0.03, screenH / 2 - 0.055, frontZ - 0.0035]}>
+      <mesh position={[0.03, screenH / 2 - 0.055, frontZ + 0.0055]}>
         <circleGeometry args={[0.007, 24]} />
         <meshStandardMaterial color="#0A1520" roughness={0.2} metalness={0.5} />
       </mesh>
 
-      {/* Side buttons — right (power) */}
+      {/* Side buttons */}
       <SideButton
         position={[PHONE.width / 2 + 0.003, 0.22, 0]}
         size={[0.006, 0.095, 0.028]}
         color={colors.button}
       />
-      {/* Left — action / volume */}
       <SideButton
         position={[-PHONE.width / 2 - 0.003, 0.32, 0]}
         size={[0.005, 0.042, 0.024]}
@@ -303,13 +285,11 @@ export function IPhone({ screenTexture, finish = 'white' }: Props) {
         color={colors.button}
       />
 
-      {/* USB-C port */}
-      <mesh position={[0, -PHONE.height / 2 + 0.001, 0]} rotation={[0, 0, 0]}>
+      {/* USB-C + speaker grilles */}
+      <mesh position={[0, -PHONE.height / 2 + 0.001, 0]}>
         <boxGeometry args={[0.055, 0.006, 0.018]} />
         <meshStandardMaterial color="#111" metalness={0.6} roughness={0.4} />
       </mesh>
-
-      {/* Speaker grilles */}
       {[-0.09, -0.06, 0.06, 0.09].map((x) => (
         <mesh key={x} position={[x, -PHONE.height / 2 + 0.001, 0]}>
           <boxGeometry args={[0.012, 0.004, 0.01]} />

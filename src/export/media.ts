@@ -158,7 +158,6 @@ export async function exportVideo(
 
   const totalFrames = Math.round(durationSec * fps)
   const frameDuration = 1000 / fps
-  const start = performance.now()
 
   // Ease in-out cubic
   const ease = (x: number) =>
@@ -170,14 +169,11 @@ export async function exportVideo(
     options.onFrame(t, frameDuration / 1000)
     gl.render(scene, camera)
     options.onProgress?.(rawT)
-
-    // Pace to real-time so captureStream grabs frames cleanly
-    const target = start + i * frameDuration
-    const wait = target - performance.now()
-    if (wait > 0) await sleep(wait)
-    else await sleep(0)
+    // Always yield a frame slot so captureStream can sample the canvas
+    await sleep(frameDuration)
   }
 
+  await sleep(150)
   recorder.stop()
   await stopped
 

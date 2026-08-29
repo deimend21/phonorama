@@ -2,7 +2,7 @@
 export const PHONE = {
   width: 0.715,
   height: 1.496,
-  depth: 0.082,
+  depth: 0.078,
   cornerRadius: 0.092,
   screenInset: 0.014,
   screenRadius: 0.078,
