@@ -1,7 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { CropFrame, cropOptionsForWidth } from './components/CropFrame'
-import { computeCropRect } from './export/cropFrame'
+import { CropFrame } from './components/CropFrame'
+import { type CropRect } from './export/cropFrame'
 import {
   StudioScene,
   type StudioHandle,
@@ -30,6 +30,8 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null)
   const [showHint, setShowHint] = useState(true)
   const [hideCrop, setHideCrop] = useState(false)
+  const [cropRect, setCropRect] = useState<CropRect | null>(null)
+  const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 })
 
   const bgColor = BG_PRESETS.find((b) => b.id === bgId)?.color ?? '#E8EAED'
 
@@ -87,20 +89,12 @@ export default function App() {
     setHideCrop(true)
     await new Promise<void>((r) => requestAnimationFrame(() => r()))
     try {
-      const vp = viewportRef.current
-      const cropRect = vp
-        ? computeCropRect(
-            vp.clientWidth,
-            vp.clientHeight,
-            cropOptionsForWidth(vp.clientWidth),
-          )
-        : undefined
       await studioRef.current.exportPng({
         transparent: transparentBg,
         solidColor: bgColor,
-        cropRect,
+        cropRect: cropRect ?? undefined,
       })
-      showToast('图片已导出')
+      showToast('图片已导出（1920×1080 展示尺寸）')
     } catch {
       showToast('导出图片失败')
     } finally {
@@ -216,7 +210,14 @@ export default function App() {
           </Suspense>
         </Canvas>
 
-        <CropFrame viewportRef={viewportRef} hidden={hideCrop || !!showHint} />
+        <CropFrame
+          viewportRef={viewportRef}
+          rect={cropRect}
+          onRectChange={setCropRect}
+          offset={cropOffset}
+          onOffsetChange={setCropOffset}
+          hidden={hideCrop || !!showHint}
+        />
 
         {showHint && (
           <div className="hint" role="dialog" aria-label="操作提示">
@@ -233,6 +234,9 @@ export default function App() {
               </li>
               <li>
                 <kbd>粘贴 / 拖放</kbd> 导入截图
+              </li>
+              <li>
+                <kbd>拖动按钮</kbd> 移动导出框
               </li>
             </ul>
             <button

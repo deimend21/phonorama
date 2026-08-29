@@ -1,11 +1,19 @@
 /** Showcase / landing-page export aspect (app presentation frame). */
 export const CROP_ASPECT = 16 / 9
 
+/** Default PNG long edge — common 16:9 showcase size (not App Store required). */
+export const EXPORT_LONG_EDGE = 1920
+
 export type CropRect = {
   x: number
   y: number
   width: number
   height: number
+}
+
+export type CropPadOptions = {
+  pad?: number
+  padRight?: number
 }
 
 /**
@@ -15,7 +23,7 @@ export type CropRect = {
 export function computeCropRect(
   viewportWidth: number,
   viewportHeight: number,
-  options?: { pad?: number; padRight?: number },
+  options?: CropPadOptions,
 ): CropRect {
   const pad = options?.pad ?? 28
   const padRight = options?.padRight ?? 292
@@ -38,4 +46,41 @@ export function computeCropRect(
   const y = pad + (availH - height) / 2
 
   return { x, y, width, height }
+}
+
+/** Keep the frame fully inside the viewport with a small margin. */
+export function clampCropRect(
+  rect: CropRect,
+  viewportWidth: number,
+  viewportHeight: number,
+  margin = 12,
+): CropRect {
+  const maxX = Math.max(margin, viewportWidth - rect.width - margin)
+  const maxY = Math.max(margin, viewportHeight - rect.height - margin)
+  return {
+    ...rect,
+    x: Math.min(maxX, Math.max(margin, rect.x)),
+    y: Math.min(maxY, Math.max(margin, rect.y)),
+  }
+}
+
+/**
+ * Apply a user drag offset on top of the default centered frame, then clamp.
+ */
+export function resolveCropRect(
+  viewportWidth: number,
+  viewportHeight: number,
+  offset: { x: number; y: number },
+  options?: CropPadOptions,
+): CropRect {
+  const base = computeCropRect(viewportWidth, viewportHeight, options)
+  return clampCropRect(
+    {
+      ...base,
+      x: base.x + offset.x,
+      y: base.y + offset.y,
+    },
+    viewportWidth,
+    viewportHeight,
+  )
 }

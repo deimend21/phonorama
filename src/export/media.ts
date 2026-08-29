@@ -4,7 +4,7 @@ import { CROP_ASPECT, computeCropRect, type CropRect } from './cropFrame'
 export type PngExportOptions = {
   transparent: boolean
   solidColor?: string
-  /** Long edge in pixels (16:9 output). Default 1920. */
+  /** Long edge in pixels (16:9 output). Default 1920 showcase size. */
   longEdge?: number
   /**
    * Crop rect in CSS pixels relative to the WebGL canvas / viewport.

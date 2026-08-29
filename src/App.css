@@ -259,6 +259,62 @@ input {
   border-right-width: 2px;
 }
 
+.crop-frame--dragging {
+  border-color: rgba(255, 255, 255, 0.85);
+}
+
+.crop-drag-handle {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(16, 18, 24, 0.88);
+  color: #f2f4f7;
+  font-size: 12px;
+  font-weight: 560;
+  letter-spacing: 0.04em;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.crop-drag-handle:hover {
+  background: rgba(28, 32, 40, 0.95);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.crop-drag-handle:active,
+.crop-frame--dragging .crop-drag-handle {
+  cursor: grabbing;
+  transform: translateX(-50%) scale(0.98);
+}
+
+.crop-drag-icon {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 12px;
+}
+
+.crop-drag-icon span {
+  display: block;
+  height: 1.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+}
+
 .side {
   position: absolute;
   top: 16px;
