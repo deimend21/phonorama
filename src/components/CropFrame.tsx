@@ -30,9 +30,11 @@ export function cropOptionsForWidth(
 ) {
   const narrow = viewportWidth < 720
   return {
-    pad: narrow ? 20 : 28,
-    padRight: narrow ? 28 : 292,
+    pad: narrow ? 16 : 24,
+    padRight: narrow ? 24 : 292,
     aspect,
+    // Leave headroom so the tall App Store frame can still move up/down
+    maxFill: 0.72,
   }
 }
 

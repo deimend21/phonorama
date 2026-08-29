@@ -153,6 +153,37 @@ input {
   background: #ffffff;
 }
 
+.axis-snaps {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.axis-snaps-label {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
+.btn-axis {
+  min-width: 44px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: transparent;
+}
+
+.btn-axis:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+
 .btn-group {
   display: flex;
   align-items: center;

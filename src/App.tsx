@@ -173,6 +173,21 @@ export default function App() {
           >
             重置视角
           </button>
+          <div className="axis-snaps" role="group" aria-label="轴向归零">
+            <span className="axis-snaps-label">轴归零</span>
+            {(['x', 'y', 'z'] as const).map((axis) => (
+              <button
+                key={axis}
+                type="button"
+                className="btn btn-axis"
+                title={`将 ${axis.toUpperCase()} 轴旋转设为 0`}
+                onClick={() => studioRef.current?.snapAxis(axis)}
+                disabled={!!busy}
+              >
+                {axis.toUpperCase()}→0
+              </button>
+            ))}
+          </div>
           <div className="btn-group">
             <button
               type="button"
@@ -257,6 +272,9 @@ export default function App() {
               </li>
               <li>
                 <kbd>拖动按钮</kbd> 移动导出框
+              </li>
+              <li>
+                <kbd>X/Y/Z→0</kbd> 单轴归零矫正
               </li>
             </ul>
             <button

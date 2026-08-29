@@ -17,6 +17,8 @@ import { loadTextureFromUrl } from './texture'
 
 export type StudioHandle = {
   resetCamera: () => void
+  /** Snap one phone rotation axis to 0 (radians) for straightening. */
+  snapAxis: (axis: 'x' | 'y' | 'z') => void
   setScreenTexture: (tex: THREE.Texture) => void
   exportPng: (opts: {
     transparent: boolean
@@ -166,6 +168,16 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
       distance.current = ZOOM.default
       targetPan.current = { x: 0, y: 0 }
       pan.current = { x: 0, y: 0 }
+    },
+    snapAxis: (axis) => {
+      targetRot.current[axis] = 0
+      rot.current[axis] = 0
+      if (axis === 'x' || axis === 'y') {
+        velocity.current[axis] = 0
+      }
+      if (phoneRef.current) {
+        phoneRef.current.rotation[axis] = 0
+      }
     },
     setScreenTexture: (tex: THREE.Texture) => {
       setScreenTexture((prev) => {
@@ -363,6 +375,7 @@ function PhoneAnimator({
     if (phoneRef.current) {
       phoneRef.current.rotation.x = rot.current.x
       phoneRef.current.rotation.y = rot.current.y
+      phoneRef.current.rotation.z = rot.current.z
     }
     if (pivotRef.current) {
       pivotRef.current.position.x = pan.current.x

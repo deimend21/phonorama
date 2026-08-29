@@ -50,6 +50,11 @@ export type CropPadOptions = {
   padRight?: number
   /** width / height of the export frame */
   aspect?: number
+  /**
+   * Fit the frame to at most this fraction of the available area (0–1).
+   * < 1 leaves room to drag the portrait frame up/down.
+   */
+  maxFill?: number
 }
 
 /**
@@ -61,19 +66,23 @@ export function computeCropRect(
   viewportHeight: number,
   options?: CropPadOptions,
 ): CropRect {
-  const pad = options?.pad ?? 28
+  const pad = options?.pad ?? 24
   const padRight = options?.padRight ?? 292
-  const aspect = options?.aspect ?? getPreset(DEFAULT_PRESET_ID).width / getPreset(DEFAULT_PRESET_ID).height
+  const maxFill = options?.maxFill ?? 0.72
+  const aspect =
+    options?.aspect ??
+    getPreset(DEFAULT_PRESET_ID).width / getPreset(DEFAULT_PRESET_ID).height
   const availW = Math.max(1, viewportWidth - pad - padRight)
   const availH = Math.max(1, viewportHeight - pad * 2)
 
   let width: number
   let height: number
   if (availW / availH > aspect) {
-    height = availH
+    // Height-limited — shrink so user can still drag vertically
+    height = availH * maxFill
     width = height * aspect
   } else {
-    width = availW
+    width = availW * maxFill
     height = width / aspect
   }
 
