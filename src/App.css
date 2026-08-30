@@ -533,6 +533,78 @@ input {
   margin-top: 12px;
 }
 
+.toggle-gyro--on span {
+  color: var(--text);
+}
+
+.btn--active {
+  border-color: rgba(126, 184, 255, 0.45);
+  background: rgba(126, 184, 255, 0.12);
+}
+
+.connect-dialog {
+  position: absolute;
+  left: 50%;
+  top: 72px;
+  transform: translateX(-50%);
+  z-index: 12;
+  width: min(320px, calc(100% - 40px));
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(18, 20, 26, 0.96);
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.connect-dialog-title {
+  font-size: 12px;
+  color: var(--text-dim);
+  letter-spacing: 0.06em;
+  align-self: stretch;
+  text-align: left;
+}
+
+.connect-dialog-status {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.connect-dialog-status--ok {
+  color: #9dd4a0;
+  font-weight: 600;
+}
+
+.connect-qr {
+  display: block;
+  width: 200px;
+  height: 200px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.connect-url {
+  font-size: 11px;
+  color: #7eb8ff;
+  word-break: break-all;
+  line-height: 1.4;
+  max-width: 100%;
+}
+
+.connect-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+  align-self: stretch;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;

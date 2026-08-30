@@ -23,6 +23,13 @@ export type StudioHandle = {
   getPose: () => SavedViewPose
   /** Restore a saved pose with a short ease (~300ms). */
   applyPose: (pose: SavedViewPose, durationMs?: number) => void
+  /**
+   * Apply gyro-driven X/Y rotation (radians). Skipped while the user is
+   * actively dragging so mouse/touch can briefly override.
+   */
+  setGyroEuler: (x: number, y: number) => void
+  /** True while pointer drag is rotating/panning the phone. */
+  isDragging: () => boolean
   setScreenTexture: (tex: THREE.Texture) => void
   exportPng: (opts: {
     transparent: boolean
@@ -38,6 +45,8 @@ export type StudioHandle = {
 type Props = {
   bgColor: string
   recording: boolean
+  /** Fires when a rotate/pan drag ends (for gyro origin rebase). */
+  onOrbitDragEnd?: () => void
 }
 
 /** Default hero pose: 3/4 view, slightly above */
@@ -57,7 +66,7 @@ type PoseAnim = {
 }
 
 export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
-  { bgColor, recording },
+  { bgColor, recording, onOrbitDragEnd },
   ref,
 ) {
   const phoneRef = useRef<THREE.Group>(null)
@@ -76,6 +85,8 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
   const pan = useRef({ x: 0, y: 0 })
   const targetPan = useRef({ x: 0, y: 0 })
   const poseAnim = useRef<PoseAnim | null>(null)
+  const onDragEndRef = useRef(onOrbitDragEnd)
+  onDragEndRef.current = onOrbitDragEnd
 
   useEffect(() => {
     let cancelled = false
@@ -117,12 +128,14 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
       el.setPointerCapture(e.pointerId)
     }
     const onPointerUp = (e: PointerEvent) => {
+      const wasDragging = dragging.current
       dragging.current = false
       try {
         el.releasePointerCapture(e.pointerId)
       } catch {
         /* ignore */
       }
+      if (wasDragging) onDragEndRef.current?.()
     }
     const onPointerMove = (e: PointerEvent) => {
       if (!dragging.current || recording) return
@@ -224,6 +237,14 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
         durationMs,
       }
     },
+    setGyroEuler: (x, y) => {
+      if (recording || dragging.current) return
+      poseAnim.current = null
+      velocity.current = { x: 0, y: 0 }
+      targetRot.current.x = THREE.MathUtils.clamp(x, -1.15, 1.15)
+      targetRot.current.y = y
+    },
+    isDragging: () => dragging.current,
     setScreenTexture: (tex: THREE.Texture) => {
       setScreenTexture((prev) => {
         prev?.dispose()

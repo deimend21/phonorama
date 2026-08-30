@@ -11,7 +11,10 @@ Built with Vite, React, TypeScript, Three.js, React Three Fiber, and Drei.
 - **导入截图** via click, drag-and-drop, or paste (PNG / JPG / WebP) — mapped to the **display glass only**, cover-fit edge-to-edge
 - **导出图片** at exact **App Store iPhone 6.9″** sizes (1320×2868 / 1290×2796 / 1260×2736), opaque PNG
 - **导出范围** portrait viewfinder with a **拖动** handle; PNG captures only that region
-- **导出视频** — ~5s cinematic Y-axis orbit at 1080p30 (MP4 when supported, else WebM)
+- **已保存视角** — name and restore compositions (localStorage)
+- **导出视频** — gentle ~30° yaw from the current pose at 1080p30
+- **跟随陀螺仪** — same-device `deviceorientation` drives the 3D phone (delta mapping, low-pass)
+- **连接手机** — QR to `/control#{roomId}`; phone streams orientation over PeerJS (no custom backend)
 - Background presets (浅灰 / 白 / 黑)
 
 ## Quick start
@@ -22,6 +25,8 @@ npm run dev
 ```
 
 Open the URL Vite prints (default [http://127.0.0.1:43127](http://127.0.0.1:43127)).
+
+Gyroscope APIs require a **secure context** (HTTPS or localhost). Remote phone control needs HTTPS on both devices (or a tunnel) so PeerJS + orientation permission work.
 
 ## Scripts
 
@@ -36,10 +41,12 @@ Open the URL Vite prints (default [http://127.0.0.1:43127](http://127.0.0.1:4312
 1. The phone loads with a sample dashboard screenshot on the display.
 2. Drag on the viewport to orbit; scroll to zoom.
 3. Use **导入截图** (or drop / paste an image) to map your UI onto the screen glass.
-4. **导出图片** downloads a sharp PNG of the current view.
-5. **导出视频** records a short orbit and downloads the clip when encoding finishes.
+4. **跟随陀螺仪** (off by default) syncs the 3D phone to this device’s tilt. On iOS, permission is requested from that click.
+5. **连接手机** shows a QR / URL to `{origin}/control#{roomId}` — open it on a phone to remote-drive the desktop studio.
+6. **导出图片** downloads an App Store–sized opaque PNG of the crop frame.
+7. **导出视频** records a short gentle sweep and downloads the clip when encoding finishes.
 
-Everything runs locally in your browser — no backend, no accounts, no watermarks.
+Everything runs locally in your browser — no custom backend. PeerJS uses the public broker for the phone remote demo.
 
 ## 3D model credit
 
@@ -57,3 +64,4 @@ The iPhone mesh is vendored at `public/models/iphone.glb` from
 - The GLB is Draco-compressed; the app loads the decoder via drei `useGLTF`.
 - Video export uses `canvas.captureStream` + `MediaRecorder`. Prefer Chromium for reliable encoding; Safari may vary by version.
 - Preserve drawing buffer is enabled so still exports stay sharp.
+- Gyroscope uses relative beta/gamma deltas (not compass-north lock) with a ~0.12 low-pass filter.

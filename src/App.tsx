@@ -9,6 +9,13 @@ import {
   type CropRect,
 } from './export/cropFrame'
 import {
+  isSecureContext,
+  makeRoomId,
+  requestOrientationPermission,
+} from './gyro/orientation'
+import { startHostSession, type HostSession } from './gyro/peer'
+import { useGyroDrive, useLocalDeviceOrientation } from './gyro/useGyroDrive'
+import {
   StudioScene,
   type StudioHandle,
 } from './phone/StudioScene'
@@ -29,12 +36,14 @@ const BG_PRESETS = [
 ] as const
 
 type BgId = (typeof BG_PRESETS)[number]['id']
+type RemotePhase = 'off' | 'waiting' | 'connected'
 
 export default function App() {
   const studioRef = useRef<StudioHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const viewportRef = useRef<HTMLElement | null>(null)
   const saveNameRef = useRef<HTMLInputElement>(null)
+  const hostRef = useRef<HostSession | null>(null)
 
   const [bgId, setBgId] = useState<BgId>('gray')
   const [transparentBg, setTransparentBg] = useState(false)
@@ -51,6 +60,21 @@ export default function App() {
   const [showSaveDialog, setShowSaveDialog] = useState(false)
   const [saveName, setSaveName] = useState('')
 
+  const [followGyro, setFollowGyro] = useState(false)
+  const [remotePhase, setRemotePhase] = useState<RemotePhase>('off')
+  const [remoteRoomId, setRemoteRoomId] = useState<string | null>(null)
+  const [showConnect, setShowConnect] = useState(false)
+
+  const gyro = useGyroDrive(studioRef)
+  const gyroDriving = followGyro || remotePhase === 'connected'
+
+  useEffect(() => {
+    gyro.setActive(gyroDriving)
+    if (!gyroDriving) gyro.clearOrigin()
+  }, [gyroDriving, gyro])
+
+  useLocalDeviceOrientation(followGyro, gyro.onDeviceOrientation)
+
   const bgColor = BG_PRESETS.find((b) => b.id === bgId)?.color ?? '#E8EAED'
   const preset = getPreset(presetId)
 
@@ -58,6 +82,99 @@ export default function App() {
     setToast(msg)
     window.setTimeout(() => setToast(null), 2800)
   }, [])
+
+  const onOrbitDragEnd = useCallback(() => {
+    if (gyro.isActive()) gyro.rebase()
+  }, [gyro])
+
+  const toggleFollowGyro = useCallback(async () => {
+    if (followGyro) {
+      setFollowGyro(false)
+      return
+    }
+    if (!isSecureContext()) {
+      showToast('请用 HTTPS 打开')
+      return
+    }
+    if (remotePhase !== 'off') {
+      hostRef.current?.destroy()
+      hostRef.current = null
+      setRemotePhase('off')
+      setRemoteRoomId(null)
+      setShowConnect(false)
+    }
+    const perm = await requestOrientationPermission()
+    if (perm === 'denied') {
+      showToast('需要允许运动与方向权限才能跟随陀螺仪')
+      return
+    }
+    gyro.clearOrigin()
+    setFollowGyro(true)
+    showToast('已开启跟随陀螺仪')
+  }, [followGyro, gyro, remotePhase, showToast])
+
+  const stopRemote = useCallback(() => {
+    hostRef.current?.destroy()
+    hostRef.current = null
+    setRemotePhase('off')
+    setRemoteRoomId(null)
+    setShowConnect(false)
+  }, [])
+
+  const startConnectPhone = useCallback(async () => {
+    if (!isSecureContext()) {
+      showToast('请用 HTTPS 打开')
+      return
+    }
+    setFollowGyro(false)
+    hostRef.current?.destroy()
+    const roomId = makeRoomId()
+    setRemoteRoomId(roomId)
+    setRemotePhase('waiting')
+    setShowConnect(true)
+    gyro.clearOrigin()
+
+    try {
+      const session = await startHostSession(roomId, {
+        onOpen: () => {},
+        onPhoneConnected: () => {
+          setRemotePhase('connected')
+          gyro.clearOrigin()
+          showToast('手机已连接')
+        },
+        onPhoneDisconnected: () => {
+          setRemotePhase((p) => (p === 'off' ? 'off' : 'waiting'))
+          gyro.clearOrigin()
+          showToast('手机已断开')
+        },
+        onOrientation: (angles) => {
+          gyro.pushAngles(angles)
+        },
+        onError: (msg) => {
+          showToast(msg)
+        },
+      })
+      hostRef.current = session
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '无法创建连接')
+      stopRemote()
+    }
+  }, [gyro, showToast, stopRemote])
+
+  useEffect(
+    () => () => {
+      hostRef.current?.destroy()
+    },
+    [],
+  )
+
+  const controlUrl =
+    remoteRoomId != null
+      ? `${window.location.origin}/control#${remoteRoomId}`
+      : ''
+  const qrUrl = controlUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(controlUrl)}`
+    : ''
 
   const importFile = useCallback(
     async (file: File | Blob) => {
@@ -131,6 +248,9 @@ export default function App() {
 
   const restoreView = (view: SavedView) => {
     studioRef.current?.applyPose(view, 300)
+    if (gyro.isActive()) {
+      window.setTimeout(() => gyro.rebase(), 320)
+    }
     showToast(`已切换到「${view.name}」`)
   }
 
@@ -225,6 +345,33 @@ export default function App() {
           >
             保存视角
           </button>
+          <label
+            className={`toggle toggle-gyro ${followGyro ? 'toggle-gyro--on' : ''}`}
+            title="用本机陀螺仪驱动 3D 手机角度"
+          >
+            <input
+              type="checkbox"
+              checked={followGyro}
+              onChange={() => void toggleFollowGyro()}
+              disabled={!!busy}
+            />
+            <span>跟随陀螺仪</span>
+          </label>
+          <button
+            type="button"
+            className={`btn btn-ghost ${remotePhase !== 'off' ? 'btn--active' : ''}`}
+            onClick={() => {
+              if (remotePhase !== 'off') {
+                setShowConnect(true)
+              } else {
+                void startConnectPhone()
+              }
+            }}
+            disabled={!!busy}
+            title="用另一台手机当遥控器"
+          >
+            {remotePhase === 'connected' ? '手机已连接' : '连接手机'}
+          </button>
           <div className="axis-snaps" role="group" aria-label="轴向归零">
             <span className="axis-snaps-label">轴归零</span>
             {(['x', 'y', 'z'] as const).map((axis) => (
@@ -292,6 +439,7 @@ export default function App() {
               ref={studioRef}
               bgColor={bgColor}
               recording={busy === 'video'}
+              onOrbitDragEnd={onOrbitDragEnd}
             />
           </Suspense>
         </Canvas>
@@ -327,6 +475,12 @@ export default function App() {
               </li>
               <li>
                 <kbd>保存视角</kbd> 命名并复用
+              </li>
+              <li>
+                <kbd>跟随陀螺仪</kbd> 本机转动同步
+              </li>
+              <li>
+                <kbd>连接手机</kbd> 扫码遥控桌面
               </li>
             </ul>
             <button
@@ -365,6 +519,52 @@ export default function App() {
               <button type="button" className="btn btn-primary" onClick={commitSaveView}>
                 保存
               </button>
+            </div>
+          </div>
+        )}
+
+        {showConnect && remoteRoomId && (
+          <div className="connect-dialog" role="dialog" aria-label="连接手机">
+            <div className="connect-dialog-title">连接手机</div>
+            {remotePhase === 'waiting' && (
+              <p className="connect-dialog-status">等待手机扫码…</p>
+            )}
+            {remotePhase === 'connected' && (
+              <p className="connect-dialog-status connect-dialog-status--ok">
+                已连接，转动手机即可同步
+              </p>
+            )}
+            {qrUrl && (
+              <img
+                className="connect-qr"
+                src={qrUrl}
+                alt="扫码打开手机控制页"
+                width={200}
+                height={200}
+              />
+            )}
+            <a className="connect-url" href={controlUrl} target="_blank" rel="noreferrer">
+              {controlUrl}
+            </a>
+            <div className="connect-dialog-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  stopRemote()
+                }}
+              >
+                {remotePhase === 'waiting' ? '取消' : '断开'}
+              </button>
+              {remotePhase === 'connected' && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setShowConnect(false)}
+                >
+                  收起
+                </button>
+              )}
             </div>
           </div>
         )}
