@@ -1,5 +1,7 @@
 /** Device orientation helpers for Phonorama gyro control. */
 
+import * as THREE from 'three'
+
 export type DeviceAngles = {
   alpha: number
   beta: number
@@ -16,13 +18,57 @@ export type PhoneEuler = {
 export const GYRO_LPF = 0.12
 
 /**
- * Scale: degrees of device tilt → radians of 3D phone rotation.
- * Tuned so twisting a phone in hand roughly matches the on-screen product.
+ * Convert DeviceOrientation angles (degrees) to a quaternion.
+ * Uses the W3C / Three.js YXZ convention: beta→X, alpha→Y, -gamma→Z.
+ * Full SO(3) — no pitch clamp; handles flip / upside-down.
  */
-const BETA_TO_X = 0.018
-const GAMMA_TO_Y = 0.02
+export function deviceAnglesToQuaternion(
+  angles: DeviceAngles,
+  out = new THREE.Quaternion(),
+): THREE.Quaternion {
+  const euler = new THREE.Euler(
+    THREE.MathUtils.degToRad(angles.beta),
+    THREE.MathUtils.degToRad(angles.alpha),
+    THREE.MathUtils.degToRad(-angles.gamma),
+    'YXZ',
+  )
+  return out.setFromEuler(euler)
+}
 
-export const TILT_CLAMP = 1.15
+/**
+ * Relative device motion applied on top of the phone pose at enable time.
+ * phone = originPhone * inv(originDevice) * currentDevice
+ * Avoids compass-north jump at enable and beta/gamma wrap fold from raw euler deltas.
+ */
+export function relativePhoneQuaternion(
+  originDevice: THREE.Quaternion,
+  currentDevice: THREE.Quaternion,
+  originPhone: THREE.Quaternion,
+  out = new THREE.Quaternion(),
+): THREE.Quaternion {
+  // out = inv(originDevice) * currentDevice
+  out.copy(originDevice).invert().multiply(currentDevice)
+  // out = originPhone * out
+  return out.premultiply(originPhone)
+}
+
+export function eulerToQuaternion(
+  e: PhoneEuler,
+  out = new THREE.Quaternion(),
+): THREE.Quaternion {
+  return out.setFromEuler(new THREE.Euler(e.x, e.y, e.z, 'XYZ'))
+}
+
+export function quaternionToEuler(
+  q: THREE.Quaternion,
+  out: PhoneEuler = { x: 0, y: 0, z: 0 },
+): PhoneEuler {
+  const euler = new THREE.Euler().setFromQuaternion(q, 'XYZ')
+  out.x = euler.x
+  out.y = euler.y
+  out.z = euler.z
+  return out
+}
 
 export function isSecureContext(): boolean {
   return typeof window !== 'undefined' && window.isSecureContext
@@ -48,56 +94,39 @@ export async function requestOrientationPermission(): Promise<
       return 'denied'
     }
   }
-  // Non-iOS: permission is usually implicit if the event fires
   return 'granted'
 }
 
-export function createLowPass(initial?: DeviceAngles) {
-  let filtered: DeviceAngles | null = initial ? { ...initial } : null
+/**
+ * Low-pass on the device quaternion (slerp), not on raw alpha/beta/gamma,
+ * so wrap discontinuities do not yank the phone.
+ */
+export function createQuatLowPass(initial?: THREE.Quaternion) {
+  let filtered: THREE.Quaternion | null = initial ? initial.clone() : null
+  const scratch = new THREE.Quaternion()
 
   return {
-    reset(next?: DeviceAngles) {
-      filtered = next ? { ...next } : null
+    reset(next?: THREE.Quaternion) {
+      filtered = next ? next.clone() : null
     },
-    push(raw: DeviceAngles, alpha = GYRO_LPF): DeviceAngles {
+    push(raw: THREE.Quaternion, alpha = GYRO_LPF): THREE.Quaternion {
       if (!filtered) {
-        filtered = { ...raw }
+        filtered = raw.clone()
         return filtered
       }
-      filtered = {
-        alpha: filtered.alpha + (raw.alpha - filtered.alpha) * alpha,
-        beta: filtered.beta + (raw.beta - filtered.beta) * alpha,
-        gamma: filtered.gamma + (raw.gamma - filtered.gamma) * alpha,
+      // Prefer shortest-arc slerp
+      if (filtered.dot(raw) < 0) {
+        scratch.set(-raw.x, -raw.y, -raw.z, -raw.w)
+        filtered.slerp(scratch, alpha)
+      } else {
+        filtered.slerp(raw, alpha)
       }
       return filtered
     },
-    value(): DeviceAngles | null {
+    value(): THREE.Quaternion | null {
       return filtered
     },
   }
-}
-
-/**
- * Map device-orientation deltas onto 3D phone euler.
- * Origin = angles + phone pose at enable time (relative, not compass-north).
- * beta → tilt X, gamma → yaw Y. Absolute alpha ignored to avoid 180° jumps.
- */
-export function orientationToPhoneEuler(
-  current: DeviceAngles,
-  originDevice: DeviceAngles,
-  originPhone: PhoneEuler,
-): PhoneEuler {
-  const dBeta = current.beta - originDevice.beta
-  const dGamma = current.gamma - originDevice.gamma
-  return {
-    x: clamp(originPhone.x + dBeta * BETA_TO_X, -TILT_CLAMP, TILT_CLAMP),
-    y: originPhone.y + dGamma * GAMMA_TO_Y,
-    z: originPhone.z,
-  }
-}
-
-function clamp(v: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, v))
 }
 
 export function parseOrientationEvent(e: DeviceOrientationEvent): DeviceAngles | null {

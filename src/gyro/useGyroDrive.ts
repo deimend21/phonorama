@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
 import type { StudioHandle } from '../phone/StudioScene'
 import {
-  createLowPass,
-  orientationToPhoneEuler,
+  createQuatLowPass,
+  deviceAnglesToQuaternion,
   parseOrientationEvent,
+  relativePhoneQuaternion,
   type DeviceAngles,
-  type PhoneEuler,
 } from './orientation'
 
 export type GyroDrive = {
@@ -18,14 +19,15 @@ export type GyroDrive = {
 }
 
 /**
- * Shared relative gyro → 3D phone mapping for same-device and remote streams.
- * Returns a stable API object (safe as a dependency).
+ * Relative quaternion gyro → 3D phone. No pitch clamp; follows flip / roll / yaw.
  */
 export function useGyroDrive(studioRef: React.RefObject<StudioHandle | null>): GyroDrive {
   const activeRef = useRef(false)
-  const originDevice = useRef<DeviceAngles | null>(null)
-  const originPhone = useRef<PhoneEuler | null>(null)
-  const lpf = useRef(createLowPass())
+  const originDevice = useRef<THREE.Quaternion | null>(null)
+  const originPhone = useRef<THREE.Quaternion | null>(null)
+  const lpf = useRef(createQuatLowPass())
+  const scratchDevice = useRef(new THREE.Quaternion())
+  const scratchOut = useRef(new THREE.Quaternion())
 
   const clearOrigin = useCallback(() => {
     originDevice.current = null
@@ -41,37 +43,49 @@ export function useGyroDrive(studioRef: React.RefObject<StudioHandle | null>): G
     [clearOrigin],
   )
 
+  const capturePhoneQuat = useCallback(() => {
+    return studioRef.current?.getOrientationQuaternion() ?? null
+  }, [studioRef])
+
   const rebase = useCallback(
     (angles?: DeviceAngles) => {
-      const pose = studioRef.current?.getPose()
-      if (!pose) return
-      const sample = angles ?? lpf.current.value()
-      if (!sample) return
-      originDevice.current = { ...sample }
-      originPhone.current = { ...pose.rotation }
+      const phoneQ = capturePhoneQuat()
+      if (!phoneQ) return
+      let deviceQ = lpf.current.value()
+      if (angles) {
+        deviceAnglesToQuaternion(angles, scratchDevice.current)
+        deviceQ = lpf.current.push(scratchDevice.current, 1)
+      }
+      if (!deviceQ) return
+      originDevice.current = deviceQ.clone()
+      originPhone.current = phoneQ.clone()
     },
-    [studioRef],
+    [capturePhoneQuat],
   )
 
   const pushAngles = useCallback(
     (raw: DeviceAngles) => {
       if (!activeRef.current) return
-      const filtered = lpf.current.push(raw)
+      deviceAnglesToQuaternion(raw, scratchDevice.current)
+      const filtered = lpf.current.push(scratchDevice.current)
+
       if (!originDevice.current || !originPhone.current) {
-        const pose = studioRef.current?.getPose()
-        if (!pose) return
-        originDevice.current = { ...filtered }
-        originPhone.current = { ...pose.rotation }
+        const phoneQ = capturePhoneQuat()
+        if (!phoneQ) return
+        originDevice.current = filtered.clone()
+        originPhone.current = phoneQ
         return
       }
-      const next = orientationToPhoneEuler(
-        filtered,
+
+      relativePhoneQuaternion(
         originDevice.current,
+        filtered,
         originPhone.current,
+        scratchOut.current,
       )
-      studioRef.current?.setGyroEuler(next.x, next.y)
+      studioRef.current?.setGyroQuaternion(scratchOut.current)
     },
-    [studioRef],
+    [capturePhoneQuat, studioRef],
   )
 
   const onDeviceOrientation = useCallback(

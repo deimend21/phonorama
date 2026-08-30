@@ -13,8 +13,7 @@ Built with Vite, React, TypeScript, Three.js, React Three Fiber, and Drei.
 - **导出范围** portrait viewfinder with a **拖动** handle; PNG captures only that region
 - **已保存视角** — name and restore compositions (localStorage)
 - **导出视频** — gentle ~30° yaw from the current pose at 1080p30
-- **跟随陀螺仪** — same-device `deviceorientation` drives the 3D phone (delta mapping, low-pass)
-- **连接手机** — QR to `/control#{roomId}`; phone streams orientation over PeerJS (no custom backend)
+- **跟随陀螺仪** / **连接手机** — relative quaternion tracking (full tilt / yaw / roll / flip, no pitch wall); PeerJS phone remote for desktop
 - Background presets (浅灰 / 白 / 黑)
 
 ## Quick start
