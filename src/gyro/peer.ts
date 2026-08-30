@@ -3,7 +3,13 @@ import { hostPeerId, type DeviceAngles } from './orientation'
 
 export type GyroWireMessage =
   | { type: 'hello' }
-  | { type: 'orientation'; alpha: number; beta: number; gamma: number }
+  | {
+      type: 'orientation'
+      alpha: number
+      beta: number
+      gamma: number
+      orient?: number
+    }
   | { type: 'bye' }
 
 export type HostSession = {
@@ -60,6 +66,7 @@ export async function startHostSession(
           alpha: msg.alpha,
           beta: msg.beta,
           gamma: msg.gamma,
+          orient: msg.orient,
         })
       }
     })
@@ -135,6 +142,7 @@ export async function startPhoneClient(
           alpha: a.alpha,
           beta: a.beta,
           gamma: a.gamma,
+          orient: a.orient ?? 0,
         }
         conn.send(msg)
       }
