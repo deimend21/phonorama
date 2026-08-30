@@ -129,7 +129,9 @@ export default function ControlPage() {
           <p className="control-msg">请扫描电脑上的二维码打开此页</p>
         )}
         {status === 'need-https' && (
-          <p className="control-msg">请用 HTTPS 打开</p>
+          <p className="control-msg">
+            请用 HTTPS 打开（扫电脑上的二维码；首次可能需在 Safari 点「继续访问」）
+          </p>
         )}
         {status === 'idle' && (
           <>

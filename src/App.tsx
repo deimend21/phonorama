@@ -14,6 +14,7 @@ import {
   requestOrientationPermission,
 } from './gyro/orientation'
 import { startHostSession, type HostSession } from './gyro/peer'
+import { resolvePhoneShareOrigin } from './gyro/shareOrigin'
 import { useGyroDrive, useLocalDeviceOrientation } from './gyro/useGyroDrive'
 import {
   StudioScene,
@@ -64,6 +65,11 @@ export default function App() {
   const [remotePhase, setRemotePhase] = useState<RemotePhase>('off')
   const [remoteRoomId, setRemoteRoomId] = useState<string | null>(null)
   const [showConnect, setShowConnect] = useState(false)
+  const [shareOrigin, setShareOrigin] = useState(() => window.location.origin)
+  const [shareHintHttps, setShareHintHttps] = useState(
+    () => window.location.protocol === 'https:',
+  )
+  const [shareReady, setShareReady] = useState(false)
 
   const gyro = useGyroDrive(studioRef)
   const gyroDriving = followGyro || remotePhase === 'connected'
@@ -168,13 +174,27 @@ export default function App() {
     [],
   )
 
+  useEffect(() => {
+    if (!showConnect || !remoteRoomId) return
+    let cancelled = false
+    setShareReady(false)
+    void resolvePhoneShareOrigin().then((r) => {
+      if (cancelled) return
+      setShareOrigin(r.origin)
+      setShareHintHttps(r.hintHttps)
+      setShareReady(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [showConnect, remoteRoomId])
+
   const controlUrl =
-    remoteRoomId != null
-      ? `${window.location.origin}/control#${remoteRoomId}`
+    remoteRoomId != null ? `${shareOrigin}/control#${remoteRoomId}` : ''
+  const qrUrl =
+    controlUrl && shareReady
+      ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(controlUrl)}`
       : ''
-  const qrUrl = controlUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(controlUrl)}`
-    : ''
 
   const importFile = useCallback(
     async (file: File | Blob) => {
@@ -534,7 +554,7 @@ export default function App() {
                 已连接，转动手机即可同步
               </p>
             )}
-            {qrUrl && (
+            {qrUrl ? (
               <img
                 className="connect-qr"
                 src={qrUrl}
@@ -542,10 +562,22 @@ export default function App() {
                 width={200}
                 height={200}
               />
+            ) : (
+              <p className="connect-dialog-status">正在生成局域网地址…</p>
             )}
-            <a className="connect-url" href={controlUrl} target="_blank" rel="noreferrer">
-              {controlUrl}
-            </a>
+            {shareReady && (
+              <p className="connect-url-label">手机请打开下面的地址（可手输）：</p>
+            )}
+            {shareReady && (
+              <a className="connect-url" href={controlUrl} target="_blank" rel="noreferrer">
+                {controlUrl}
+              </a>
+            )}
+            {shareHintHttps && (
+              <p className="connect-cert-hint">
+                首次用 Safari 打开可能提示证书不受信任，点「继续访问」即可。
+              </p>
+            )}
             <div className="connect-dialog-actions">
               <button
                 type="button"

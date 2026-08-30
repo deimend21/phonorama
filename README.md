@@ -24,9 +24,11 @@ npm install
 npm run dev
 ```
 
-Open the URL Vite prints (default [http://127.0.0.1:43127](http://127.0.0.1:43127)).
+Open the HTTPS URL Vite prints (default [https://127.0.0.1:43127](https://127.0.0.1:43127); accept the self-signed certificate warning once).
 
-Gyroscope APIs require a **secure context** (HTTPS or localhost). Remote phone control needs HTTPS on both devices (or a tunnel) so PeerJS + orientation permission work.
+Gyroscope APIs require a **secure context** (HTTPS or localhost). Local `npm run dev` uses Vite **HTTPS** (self-signed) on `0.0.0.0:43127`.
+
+**连接手机 on a Mac:** open the studio at `https://localhost:43127`. The QR uses your Wi‑Fi LAN address (e.g. `https://192.168.x.x:43127/control#…`), not `localhost`, so the iPhone can reach the Mac. Safari may warn about the certificate the first time — continue to the site so motion permission can run.
 
 ## Scripts
 

@@ -595,6 +595,21 @@ input {
   word-break: break-all;
   line-height: 1.4;
   max-width: 100%;
+  user-select: all;
+}
+
+.connect-url-label {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.connect-cert-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(242, 244, 248, 0.55);
+  max-width: 100%;
 }
 
 .connect-dialog-actions {
