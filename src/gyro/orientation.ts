@@ -21,6 +21,11 @@ export const GYRO_LPF = 0.12
 
 const _zee = new THREE.Vector3(0, 0, 1)
 const _qScreen = new THREE.Quaternion()
+const _qModelAxisRemap = new THREE.Quaternion().setFromAxisAngle(
+  new THREE.Vector3(1, 0, 0),
+  -Math.PI / 2,
+)
+const _qModelAxisRemapInv = _qModelAxisRemap.clone().invert()
 
 /**
  * Convert DeviceOrientation angles (degrees) to a quaternion for our phone mesh.
@@ -57,7 +62,11 @@ export function deviceAnglesToQuaternion(
 
 /**
  * Relative device motion applied on top of the phone pose at enable time.
- * phone = originPhone * inv(originDevice) * currentDevice
+ * The device's observed yaw/roll basis is rotated 90° around local X relative
+ * to the screen-facing GLB basis. Conjugating the relative rotation remaps
+ * device +Y→model −Z and device +Z→model +Y while keeping pitch on +X.
+ *
+ * phone = originPhone * basis * inv(originDevice) * currentDevice * inv(basis)
  * Avoids compass-north jump at enable and beta/gamma wrap fold from raw euler deltas.
  */
 export function relativePhoneQuaternion(
@@ -68,6 +77,8 @@ export function relativePhoneQuaternion(
 ): THREE.Quaternion {
   // out = inv(originDevice) * currentDevice
   out.copy(originDevice).invert().multiply(currentDevice)
+  // Exchange local yaw / screen-normal roll without swapping raw Euler channels.
+  out.premultiply(_qModelAxisRemap).multiply(_qModelAxisRemapInv)
   // out = originPhone * out
   return out.premultiply(originPhone)
 }
