@@ -16,6 +16,7 @@ import {
   type TextAlign,
   type TextItem,
 } from '../text/layer'
+import type { TextPreset } from '../text/presets'
 
 type Props = {
   items: TextItem[]
@@ -23,11 +24,15 @@ type Props = {
   /** Stage height in CSS px, used to show font size in real pixels. */
   stageHeight: number
   disabled: boolean
+  presets: TextPreset[]
   onSelect: (id: string) => void
   onChange: (id: string, patch: Partial<TextItem>) => void
   onAdd: () => void
   onDelete: (id: string) => void
   onCenter: (id: string) => void
+  onSavePreset: (name: string) => void
+  onApplyPreset: (id: string) => void
+  onDeletePreset: (id: string) => void
   onDone: () => void
 }
 
@@ -44,15 +49,26 @@ export function TextPanel({
   selectedId,
   stageHeight,
   disabled,
+  presets,
   onSelect,
   onChange,
   onAdd,
   onDelete,
   onCenter,
+  onSavePreset,
+  onApplyPreset,
+  onDeletePreset,
   onDone,
 }: Props) {
   const selected = items.find((i) => i.id === selectedId) ?? null
   const [fontMissing, setFontMissing] = useState(false)
+  const [presetName, setPresetName] = useState('')
+
+  const savePreset = () => {
+    if (items.length === 0) return
+    onSavePreset(presetName)
+    setPresetName('')
+  }
 
   useEffect(() => {
     if (!selected) return
@@ -78,6 +94,16 @@ export function TextPanel({
             添加文本
           </button>
         </div>
+        <PresetSection
+          presets={presets}
+          presetName={presetName}
+          canSave={false}
+          disabled={disabled}
+          onNameChange={setPresetName}
+          onSave={savePreset}
+          onApply={onApplyPreset}
+          onDelete={onDeletePreset}
+        />
       </>
     )
   }
@@ -215,10 +241,80 @@ export function TextPanel({
         </div>
       )}
 
+      <PresetSection
+        presets={presets}
+        presetName={presetName}
+        canSave={items.length > 0}
+        disabled={disabled}
+        onNameChange={setPresetName}
+        onSave={savePreset}
+        onApply={onApplyPreset}
+        onDelete={onDeletePreset}
+      />
+
       <div className="dialog-actions">
         <button type="button" className="text-button" disabled={disabled} onClick={onAdd}>+ 添加文本</button>
         <button type="button" className="button button-primary" onClick={onDone}>完成</button>
       </div>
     </>
+  )
+}
+
+function PresetSection({
+  presets,
+  presetName,
+  canSave,
+  disabled,
+  onNameChange,
+  onSave,
+  onApply,
+  onDelete,
+}: {
+  presets: TextPreset[]
+  presetName: string
+  canSave: boolean
+  disabled: boolean
+  onNameChange: (name: string) => void
+  onSave: () => void
+  onApply: (id: string) => void
+  onDelete: (id: string) => void
+}) {
+  return (
+    <div className="text-presets">
+      <div className="setting-row preset-save-row">
+        <span>样式预设</span>
+        <input type="text" className="text-input preset-name-input" placeholder="样式名称" maxLength={20}
+          value={presetName} disabled={disabled || !canSave} aria-label="样式名称"
+          onChange={(event) => onNameChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              onSave()
+            }
+          }} />
+        <button type="button" className="text-button" disabled={disabled || !canSave}
+          onClick={onSave} title="保存当前全部文字的字体、字号、粗细、颜色与位置">
+          存为样式
+        </button>
+      </div>
+
+      {presets.length === 0 ? (
+        <p className="empty-note">还没有保存的样式。摆好文字后点「存为样式」，下次一键套用。</p>
+      ) : (
+        <ul className="view-list">
+          {presets.map((preset) => (
+            <li key={preset.id} className="view-item">
+              <button type="button" className="view-item-name" disabled={disabled}
+                onClick={() => onApply(preset.id)} title={`应用「${preset.name}」`}>
+                {preset.name}
+                <span className="count">{preset.items.length}</span>
+              </button>
+              <button type="button" className="text-button delete-button" disabled={disabled}
+                aria-label={`删除样式 ${preset.name}`} onClick={() => onDelete(preset.id)}>删除</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

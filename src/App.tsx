@@ -27,6 +27,14 @@ import { isSupportedImage, loadTextureFromFile } from './phone/texture'
 import { TextLayer } from './text/TextLayer'
 import { clampPosition, createTextItem, ensureTextFonts, type TextItem } from './text/layer'
 import {
+  MAX_TEXT_PRESETS,
+  createTextPreset,
+  loadTextPresets,
+  persistTextPresets,
+  presetToItems,
+  type TextPreset,
+} from './text/presets'
+import {
   createSavedView,
   loadSavedViews,
   MAX_SAVED_VIEWS,
@@ -76,6 +84,7 @@ export default function App() {
   const [saveName, setSaveName] = useState('')
   const [textItems, setTextItems] = useState<TextItem[]>([])
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null)
+  const [textPresets, setTextPresets] = useState<TextPreset[]>(() => loadTextPresets())
   const [textStage, setTextStage] = useState({ width: 0, height: 0 })
 
   const [followGyro, setFollowGyro] = useState(false)
@@ -369,6 +378,40 @@ export default function App() {
     setActivePanel('text')
   }, [])
 
+  const saveTextPreset = useCallback(
+    (name: string) => {
+      if (textItems.length === 0) return
+      const preset = createTextPreset(name, textItems)
+      const next = [preset, ...textPresets].slice(0, MAX_TEXT_PRESETS)
+      setTextPresets(next)
+      persistTextPresets(next)
+      showToast(`样式「${preset.name}」已保存`)
+    },
+    [textItems, textPresets, showToast],
+  )
+
+  const applyTextPreset = useCallback(
+    (id: string) => {
+      const preset = textPresets.find((p) => p.id === id)
+      if (!preset) return
+      const items = presetToItems(preset)
+      setTextItems(items)
+      setSelectedTextId(items[0]?.id ?? null)
+      showToast(`已应用样式「${preset.name}」`)
+    },
+    [textPresets, showToast],
+  )
+
+  const deleteTextPreset = useCallback(
+    (id: string) => {
+      const next = textPresets.filter((p) => p.id !== id)
+      setTextPresets(next)
+      persistTextPresets(next)
+      showToast('样式已删除')
+    },
+    [textPresets, showToast],
+  )
+
   const onTextStageSizeChange = useCallback(
     (size: { width: number; height: number }) => setTextStage(size),
     [],
@@ -632,11 +675,15 @@ export default function App() {
             selectedId={selectedTextId}
             stageHeight={textStage.height || 520}
             disabled={!!busy}
+            presets={textPresets}
             onSelect={setSelectedTextId}
             onChange={updateText}
             onAdd={addText}
             onDelete={deleteText}
             onCenter={centerText}
+            onSavePreset={saveTextPreset}
+            onApplyPreset={applyTextPreset}
+            onDeletePreset={deleteTextPreset}
             onDone={() => setActivePanel(null)}
           />
         </EditorDialog>
