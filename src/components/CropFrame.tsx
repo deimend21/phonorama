@@ -8,6 +8,7 @@ import {
 } from 'react'
 import {
   computeCropRect,
+  cropOptionsForWidth,
   getPreset,
   resolveCropRect,
   type AppStorePresetId,
@@ -22,20 +23,7 @@ type Props = {
   offset: { x: number; y: number }
   onOffsetChange: (offset: { x: number; y: number }) => void
   hidden?: boolean
-}
-
-export function cropOptionsForWidth(
-  viewportWidth: number,
-  aspect: number,
-) {
-  const narrow = viewportWidth < 720
-  return {
-    pad: narrow ? 16 : 24,
-    padRight: narrow ? 24 : 292,
-    aspect,
-    // Leave headroom so the tall App Store frame can still move up/down
-    maxFill: 0.72,
-  }
+  disabled?: boolean
 }
 
 /**
@@ -50,6 +38,7 @@ export function CropFrame({
   offset,
   onOffsetChange,
   hidden = false,
+  disabled = false,
 }: Props) {
   const preset = getPreset(presetId)
   const aspect = preset.width / preset.height
@@ -112,11 +101,12 @@ export function CropFrame({
       x: drag.originOffsetX + dx,
       y: drag.originOffsetY + dy,
     }
-    onOffsetChange(next)
     const { clientWidth: w, clientHeight: h } = el
-    onRectChange(
-      resolveCropRect(w, h, next, cropOptionsForWidth(w, aspect)),
-    )
+    const options = cropOptionsForWidth(w, aspect)
+    const resolved = resolveCropRect(w, h, next, options)
+    const base = computeCropRect(w, h, options)
+    onOffsetChange({ x: resolved.x - base.x, y: resolved.y - base.y })
+    onRectChange(resolved)
   }
 
   const endDrag = (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -154,9 +144,6 @@ export function CropFrame({
           height,
         }}
       >
-        <span className="crop-label">
-          App Store · {preset.shortLabel}
-        </span>
         <span className="crop-tick crop-tick--tl" />
         <span className="crop-tick crop-tick--tr" />
         <span className="crop-tick crop-tick--bl" />
@@ -165,6 +152,7 @@ export function CropFrame({
         <button
           type="button"
           className="crop-drag-handle"
+          disabled={disabled}
           aria-label="拖动导出范围框"
           title="拖动调整导出位置（双击复位）"
           onPointerDown={onPointerDown}
@@ -175,13 +163,16 @@ export function CropFrame({
             e.preventDefault()
             resetPosition()
           }}
+          onKeyDown={(event) => {
+            if (event.key === 'Home') { event.preventDefault(); resetPosition(); return }
+            const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]
+            if (!move) return
+            event.preventDefault()
+            const step = event.shiftKey ? 20 : 4
+            onOffsetChange({ x: offset.x + move[0] * step, y: offset.y + move[1] * step })
+          }}
         >
-          <span className="crop-drag-icon" aria-hidden>
-            <span />
-            <span />
-            <span />
-          </span>
-          拖动
+          移动取景框
         </button>
       </div>
     </div>

@@ -5,34 +5,34 @@
  */
 export const APP_STORE_PRESETS = [
   {
-    id: 'iphone-69-1320',
-    label: '6.9″ · 1320×2868',
-    shortLabel: '1320×2868',
-    note: 'iPhone 16/17 Pro Max',
-    width: 1320,
-    height: 2868,
+    id: 'iphone-1242x2688',
+    label: '1242×2688',
+    shortLabel: '1242×2688',
+    note: '竖屏',
+    width: 1242,
+    height: 2688,
   },
   {
-    id: 'iphone-69-1290',
-    label: '6.9″ · 1290×2796',
-    shortLabel: '1290×2796',
-    note: 'iPhone 14/15 Pro Max · Plus',
-    width: 1290,
-    height: 2796,
+    id: 'iphone-2688x1242',
+    label: '2688×1242',
+    shortLabel: '2688×1242',
+    note: '横屏',
+    width: 2688,
+    height: 1242,
   },
   {
-    id: 'iphone-69-1260',
-    label: '6.9″ · 1260×2736',
-    shortLabel: '1260×2736',
-    note: 'iPhone Air',
-    width: 1260,
-    height: 2736,
+    id: 'iphone-1284x2778',
+    label: '1284×2778',
+    shortLabel: '1284×2778',
+    note: '竖屏',
+    width: 1284,
+    height: 2778,
   },
 ] as const
 
 export type AppStorePresetId = (typeof APP_STORE_PRESETS)[number]['id']
 
-export const DEFAULT_PRESET_ID: AppStorePresetId = 'iphone-69-1320'
+export const DEFAULT_PRESET_ID: AppStorePresetId = 'iphone-1242x2688'
 
 export function getPreset(id: AppStorePresetId) {
   return APP_STORE_PRESETS.find((p) => p.id === id) ?? APP_STORE_PRESETS[0]
@@ -55,6 +55,13 @@ export type CropPadOptions = {
    * < 1 leaves room to drag the portrait frame up/down.
    */
   maxFill?: number
+  /** Space below the frame for editor-only movement controls. */
+  bottomInset?: number
+}
+
+export function cropOptionsForWidth(viewportWidth: number, aspect: number): CropPadOptions {
+  const pad = viewportWidth < 720 ? 32 : 40
+  return { pad, padRight: pad, aspect, maxFill: 0.92, bottomInset: 44 }
 }
 
 /**
@@ -120,7 +127,7 @@ export function resolveCropRect(
   options?: CropPadOptions,
 ): CropRect {
   const base = computeCropRect(viewportWidth, viewportHeight, options)
-  return clampCropRect(
+  const clamped = clampCropRect(
     {
       ...base,
       x: base.x + offset.x,
@@ -129,4 +136,6 @@ export function resolveCropRect(
     viewportWidth,
     viewportHeight,
   )
+  clamped.y = Math.min(clamped.y, Math.max(12, viewportHeight - clamped.height - (options?.bottomInset ?? 12)))
+  return clamped
 }

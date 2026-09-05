@@ -9,7 +9,7 @@ Built with Vite, React, TypeScript, Three.js, React Three Fiber, and Drei.
 - High-quality iPhone 15 Pro Max GLB (titanium frame, camera island, realistic materials)
 - Drag to rotate, Space+drag to pan, scroll to zoom, inertia, **重置视角**
 - **导入截图** via click, drag-and-drop, or paste (PNG / JPG / WebP) — mapped to the **display glass only**, cover-fit edge-to-edge
-- **导出图片** at exact **App Store iPhone 6.9″** sizes (1320×2868 / 1290×2796 / 1260×2736), opaque PNG
+- **导出图片** at exact **iPhone** sizes (1242×2688 / 2688×1242 / 1284×2778), opaque PNG
 - **导出范围** portrait viewfinder with a **拖动** handle; PNG captures only that region
 - **已保存视角** — name and restore compositions (localStorage)
 - **导出视频** — gentle ~30° yaw from the current pose at 1080p30
@@ -38,6 +38,22 @@ Gyroscope APIs require a **secure context** (HTTPS or localhost). Local `npm run
 | `npm run preview` | Preview the production build |
 
 ## Usage
+
+### Content-first workspace
+
+The editor uses a warm, quiet work surface; the selected **artwork background**
+is still rendered and exported independently of the surrounding UI.
+
+- The top source thumbnail imports or replaces a screenshot. File name and pixel size appear after import; drag/drop and paste remain available.
+- The centered size selector controls the portrait PNG crop. Move the crop with the handle **outside** the artwork; arrow keys move a focused handle, Home or double-click recenters it.
+- Background swatches and **视角调整** sit below the artwork. Saved angles, per-axis reset and crop recentering live in the view dialog.
+- Newly saved views include the portrait crop position and output-size preset. Restoring a view restores both along with the phone pose; the frame is clamped to the current viewport. Legacy views still restore only the phone pose and leave the current crop unchanged.
+- **手机控制** groups remote-phone pairing and local gyroscope following. Pairing still requires the original HTTPS development server for a physical phone.
+- **导出** groups PNG and video. Video selection switches the actual preview to 16:9; it does not reuse the portrait crop. Recording remains approximately 4.5 seconds at 1920×1080 / 30 fps, with MP4/WebM selected by browser support.
+- **帮助** contains instructions and the preview-only transparency setting. PNG export remains opaque even when transparent preview is enabled.
+- On narrow screens, dialogs become bottom sheets; the tools no longer form a horizontally scrolling stack over the artwork.
+
+Layout and saved-view regression checks (Node 24+): `node --test tests/*.test.mjs`.
 
 1. The phone loads with a sample dashboard screenshot on the display.
 2. Drag on the viewport to orbit; scroll to zoom.

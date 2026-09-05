@@ -15,6 +15,7 @@ import type { SavedViewPose } from '../views/storage'
 import { IPhone } from './IPhone'
 import { PHONE } from './dimensions'
 import { loadTextureFromUrl } from './texture'
+import { paintTextLayer, type TextItem } from '../text/layer'
 
 export type StudioHandle = {
   resetCamera: () => void
@@ -39,8 +40,12 @@ export type StudioHandle = {
     cropRect?: { x: number; y: number; width: number; height: number }
     outputWidth: number
     outputHeight: number
+    textItems?: TextItem[]
   }) => Promise<void>
-  exportVideo: (onProgress: (t: number) => void) => Promise<void>
+  exportVideo: (
+    onProgress: (t: number) => void,
+    textItems?: TextItem[],
+  ) => Promise<void>
   getPhoneGroup: () => THREE.Group | null
 }
 
@@ -49,12 +54,15 @@ type Props = {
   recording: boolean
   /** Fires when a rotate/pan drag ends (for gyro origin rebase). */
   onOrbitDragEnd?: () => void
+  onReady?: () => void
+  transparentPreview?: boolean
 }
 
 /** Default hero pose: 3/4 view, slightly above */
 const DEFAULT_EULER = new THREE.Euler(-0.28, 0.52, 0, 'XYZ')
 
-const ZOOM = { min: 1.6, max: 4.2, default: 2.55 }
+// Leave breathing room around the phone in the centered portrait composition.
+const ZOOM = { min: 1.6, max: 4.2, default: 3.8 }
 
 type PoseAnim = {
   fromQ: THREE.Quaternion
@@ -77,13 +85,15 @@ function eulerValuesFromQuat(q: THREE.Quaternion) {
 }
 
 export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
-  { bgColor, recording, onOrbitDragEnd },
+  { bgColor, recording, onOrbitDragEnd, onReady, transparentPreview = false },
   ref,
 ) {
   const phoneRef = useRef<THREE.Group>(null)
   const pivotRef = useRef<THREE.Group>(null)
   const { gl, scene, camera } = useThree()
   const [screenTexture, setScreenTexture] = useState<THREE.Texture | null>(null)
+  const [loadError, setLoadError] = useState<Error | null>(null)
+  useEffect(() => { if (screenTexture) onReady?.() }, [screenTexture, onReady])
 
   /** Primary orientation — quaternion avoids gimbal lock / Euler wrap snaps. */
   const orient = useRef(new THREE.Quaternion().setFromEuler(DEFAULT_EULER))
@@ -111,7 +121,8 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
     let cancelled = false
     loadTextureFromUrl('/sample-screen.png').then((tex) => {
       if (!cancelled) setScreenTexture(tex)
-    })
+      else tex.dispose()
+    }).catch(() => { if (!cancelled) setLoadError(new Error('示例截图加载失败')) })
     return () => {
       cancelled = true
     }
@@ -130,6 +141,7 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
     const el = gl.domElement
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, button, dialog, [contenteditable="true"]')) return
       if (e.code === 'Space') {
         spaceDown.current = true
         e.preventDefault()
@@ -295,9 +307,10 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
         cropRect: opts.cropRect,
         outputWidth: opts.outputWidth,
         outputHeight: opts.outputHeight,
+        textItems: opts.textItems,
       })
     },
-    exportVideo: async (onProgress) => {
+    exportVideo: async (onProgress, textItems) => {
       const group = phoneRef.current
       if (!group) return
 
@@ -308,11 +321,27 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
       const yawArc = THREE.MathUtils.degToRad(30)
       const tiltAmp = THREE.MathUtils.degToRad(3)
 
+      // Stage size in CSS px — the text layer is laid out against this box.
+      const viewW = gl.domElement.clientWidth
+      const viewH = gl.domElement.clientHeight
+      const overlay =
+        textItems && textItems.length > 0
+          ? (ctx: CanvasRenderingContext2D, _width: number, height: number) =>
+              paintTextLayer(ctx, textItems, {
+                viewW,
+                viewH,
+                scale: height / Math.max(1, viewH),
+                originX: 0,
+                originY: 0,
+              })
+          : undefined
+
       await exportVideo(gl, scene, camera, {
         durationSec: 4.5,
         fps: 30,
         width: 1920,
         height: 1080,
+        overlay,
         onProgress,
         onStart: () => {
           group.quaternion.copy(baseQ)
@@ -335,12 +364,14 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
   }))
 
   useEffect(() => {
-    scene.background = new THREE.Color(bgColor)
-  }, [bgColor, scene])
+    scene.background = transparentPreview ? null : new THREE.Color(bgColor)
+    gl.setClearAlpha(transparentPreview ? 0 : 1)
+  }, [bgColor, scene, gl, transparentPreview])
+
+  if (loadError) throw loadError
 
   return (
     <>
-      <color attach="background" args={[bgColor]} />
       <fog attach="fog" args={[bgColor, 8, 18]} />
 
       <ambientLight intensity={0.35} />

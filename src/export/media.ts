@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { computeCropRect, type CropRect } from './cropFrame'
+import { paintTextLayer, type TextItem } from '../text/layer'
 
 export type PngExportOptions = {
   transparent: boolean
@@ -12,6 +13,8 @@ export type PngExportOptions = {
   /** Exact App Store output size (required for Connect upload). */
   outputWidth: number
   outputHeight: number
+  /** Text layer composited on top of the render (post-processing). */
+  textItems?: TextItem[]
 }
 
 /**
@@ -89,6 +92,17 @@ export async function exportPng(
 
     ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, outW, outH)
 
+    // Post-processing: composite the text layer in output pixel space.
+    if (options.textItems?.length) {
+      paintTextLayer(ctx, options.textItems, {
+        viewW: cssW,
+        viewH: cssH,
+        scale: outH / Math.max(1, crop.height),
+        originX: crop.x,
+        originY: crop.y,
+      })
+    }
+
     const blob = await new Promise<Blob | null>((resolve) =>
       offscreen.toBlob((b) => resolve(b), 'image/png'),
     )
@@ -145,6 +159,12 @@ export type VideoExportOptions = {
   onFrame: (t: number, dt: number) => void
   onStart?: () => void
   onEnd?: () => void
+  /**
+   * Draw extra content (e.g. the text layer) onto every captured frame.
+   * When provided, recording captures a compositing canvas instead of the
+   * WebGL canvas directly, so the overlay ends up in the video too.
+   */
+  overlay?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void
 }
 
 /**
@@ -180,7 +200,19 @@ export async function exportVideo(
   options.onStart?.()
   gl.render(scene, camera)
 
-  const stream = gl.domElement.captureStream(fps)
+  // With an overlay we record a 2D compositing canvas fed by the WebGL render,
+  // otherwise we can capture the WebGL canvas directly.
+  let compositeCtx: CanvasRenderingContext2D | null = null
+  let compositeCanvas: HTMLCanvasElement | null = null
+  if (options.overlay) {
+    compositeCanvas = document.createElement('canvas')
+    compositeCanvas.width = width
+    compositeCanvas.height = height
+    compositeCtx = compositeCanvas.getContext('2d')
+    if (!compositeCtx) throw new Error('2D context unavailable')
+  }
+
+  const stream = (compositeCanvas ?? gl.domElement).captureStream(fps)
   const recorder = new MediaRecorder(stream, {
     mimeType: mimeType || undefined,
     videoBitsPerSecond: 12_000_000,
