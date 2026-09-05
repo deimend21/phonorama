@@ -38,7 +38,7 @@ export const ALIGN_OPTIONS: { value: TextAlign; label: string }[] = [
   { value: 'right', label: '右对齐' },
 ]
 
-export const SIZE_RANGE = { min: 0.02, max: 0.3, step: 0.002 }
+export const SIZE_RANGE = { min: 0.007, max: 0.3, step: 0.001 }
 export const TRACKING_RANGE = { min: -0.05, max: 0.4, step: 0.005 }
 export const LINE_HEIGHT_RANGE = { min: 0.9, max: 2, step: 0.05 }
 

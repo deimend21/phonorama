@@ -145,10 +145,11 @@ export function TextPanel({
 
           <div className="setting-row slider-row">
             <span>字号</span>
-            <input type="range" aria-label="字号" min={SIZE_RANGE.min * 100} max={SIZE_RANGE.max * 100}
-              step={SIZE_RANGE.step * 100} value={Math.round(selected.sizeRatio * 100)} disabled={disabled}
-              onChange={(event) => onChange(selected.id, { sizeRatio: Number(event.target.value) / 100 })} />
-            <output>{Math.round(selected.sizeRatio * stageHeight)} px</output>
+            <input type="range" aria-label="字号" min={6}
+              max={stageHeight > 0 ? Math.round(SIZE_RANGE.max * stageHeight) : 100} step={1}
+              value={Math.max(6, Math.round(selected.sizeRatio * stageHeight))} disabled={disabled}
+              onChange={(event) => onChange(selected.id, { sizeRatio: Number(event.target.value) / Math.max(1, stageHeight) })} />
+            <output>{Math.max(6, Math.round(selected.sizeRatio * stageHeight))} px</output>
           </div>
 
           <div className="setting-row">
