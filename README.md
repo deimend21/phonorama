@@ -1,17 +1,17 @@
-# Phonorama
+# Phonorama — 3D iPhone Mockup Studio
 
 [![CI](https://github.com/deimend21/phonorama/actions/workflows/ci.yml/badge.svg)](https://github.com/deimend21/phonorama/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A polished, fully client-side **3D iPhone mockup studio**. Drop in a screenshot,
-orbit a realistic phone in a cinematic studio, then export App Store–sized PNGs
-and short orbit videos — all in the browser, with no backend.
+A polished, fully client-side iPhone mockup studio. Drop in a screenshot, orbit a
+realistic phone in a cinematic studio, then export App Store–sized PNGs and short
+orbit videos — all in the browser, with no backend.
 
 Built with Vite, React, TypeScript, Three.js, React Three Fiber and Drei.
 
 > 中文速览：纯前端的 3D iPhone 样机编辑器。导入截图 → 拖动旋转手机 → 导出 App Store 尺寸 PNG 或环绕视频。全程本地运行，不上传任何图片。`npm install && npm run dev` 即可。
 
-![Phonorama editor](docs/screenshot-editor.png)
+![Phonorama 3D iPhone mockup studio editor](docs/screenshot-editor.png)
 
 ## Features
 
