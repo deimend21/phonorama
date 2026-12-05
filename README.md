@@ -125,17 +125,13 @@ Chromium is recommended for video export. Safari support varies by version —
 
 ## Credits
 
-The iPhone mesh is vendored at `public/models/iphone.glb` from
-[hs094/iPhone-Website-Clone](https://github.com/hs094/iPhone-Website-Clone)
-(`public/models/scene.glb`), originally:
+The iPhone mesh at `public/models/iphone.glb` is by
+[polyman](https://sketchfab.com/Polyman_3D) on Sketchfab
+(**Apple iPhone 15 Pro Max Black**, [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)),
+vendored via [hs094/iPhone-Website-Clone](https://github.com/hs094/iPhone-Website-Clone).
+Web fonts come from Google Fonts at runtime.
 
-- **Title:** Apple iPhone 15 Pro Max Black
-- **Author:** [polyman](https://sketchfab.com/Polyman_3D) on Sketchfab
-- **License:** [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
-- **Source:** <https://sketchfab.com/3d-models/apple-iphone-15-pro-max-black-df17520841214c1792fb8a44c6783ee7>
-
-Web fonts are loaded from Google Fonts at runtime and remain under their
-respective Open Font License / Apache License terms.
+Full attribution for bundled assets is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 

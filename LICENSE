@@ -19,17 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Third-party assets bundled in this repository are NOT covered by the MIT
-license above:
-
-- public/models/iphone.glb — "Apple iPhone 15 Pro Max Black" by polyman
-  (https://sketchfab.com/Polyman_3D), licensed CC-BY-4.0
-  (http://creativecommons.org/licenses/by/4.0/).
-- Web fonts are loaded at runtime from Google Fonts and remain under their
-  respective Open Font License / Apache License terms.
-
-Screenshots, marketing images and exported artwork produced by this tool
-belong to their respective creators.
