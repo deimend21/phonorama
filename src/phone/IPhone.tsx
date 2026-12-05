@@ -7,6 +7,8 @@ export const SCREEN_MESH = 'xXDHkMplTIDAXLN'
 
 type Props = {
   screenTexture: THREE.Texture | null
+  phoneIndex?: 1 | 2
+  onClick?: (phoneIndex: 1 | 2) => void
 }
 
 /**
@@ -16,9 +18,10 @@ type Props = {
  *
  * Native baked materials are kept (finish tinting fights WebP albedos).
  */
-export function IPhone({ screenTexture }: Props) {
+export function IPhone({ screenTexture, phoneIndex = 1, onClick }: Props) {
   const { scene } = useGLTF('/models/iphone.glb', true)
   const rootRef = useRef<THREE.Group>(null)
+  const pointerDownPos = useRef({ x: 0, y: 0 })
 
   const screenMat = useMemo(
     () =>
@@ -83,7 +86,22 @@ export function IPhone({ screenTexture }: Props) {
   useEffect(() => () => screenMat.dispose(), [screenMat])
 
   return (
-    <group ref={rootRef}>
+    <group
+      ref={rootRef}
+      onPointerDown={(e) => {
+        pointerDownPos.current = { x: e.clientX, y: e.clientY }
+      }}
+      onPointerUp={(e) => {
+        const dist = Math.hypot(
+          e.clientX - pointerDownPos.current.x,
+          e.clientY - pointerDownPos.current.y,
+        )
+        if (dist < 6 && onClick) {
+          e.stopPropagation()
+          onClick(phoneIndex)
+        }
+      }}
+    >
       <primitive object={model} />
     </group>
   )

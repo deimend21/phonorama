@@ -19,3 +19,18 @@ for (const [width, height] of [[1232, 468], [1392, 648], [374, 600], [304, 300],
     })
   }
 }
+
+test('vertical travel is at least half the frame height', () => {
+  // Real stage sizes measured by vite/verify-layout.mjs plus tight extremes.
+  for (const [width, height] of [[1096, 864], [704, 772], [464, 474], [640, 300]]) {
+    for (const preset of APP_STORE_PRESETS) {
+      const options = cropOptionsForWidth(width, preset.width / preset.height)
+      const frame = resolveCropRect(width, height, { x: 0, y: 0 }, options)
+      const travel = height - frame.height - 12 - (options.bottomInset ?? 12)
+      assert.ok(
+        travel >= frame.height / 2 - 0.5,
+        `${preset.shortLabel} in ${width}x${height}: travel=${travel.toFixed(1)} < h/2=${(frame.height / 2).toFixed(1)}`,
+      )
+    }
+  }
+})

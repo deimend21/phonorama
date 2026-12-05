@@ -24,6 +24,7 @@ type Props = {
   onOffsetChange: (offset: { x: number; y: number }) => void
   hidden?: boolean
   disabled?: boolean
+  cleanPreview?: boolean
 }
 
 /**
@@ -39,6 +40,7 @@ export function CropFrame({
   onOffsetChange,
   hidden = false,
   disabled = false,
+  cleanPreview = false,
 }: Props) {
   const preset = getPreset(presetId)
   const aspect = preset.width / preset.height
@@ -136,7 +138,7 @@ export function CropFrame({
   return (
     <div className="crop-overlay">
       <div
-        className={`crop-frame ${dragging ? 'crop-frame--dragging' : ''}`}
+        className={`crop-frame ${dragging ? 'crop-frame--dragging' : ''} ${cleanPreview ? 'crop-frame--clean' : ''}`}
         style={{
           left: x,
           top: y,
@@ -149,31 +151,33 @@ export function CropFrame({
         <span className="crop-tick crop-tick--bl" />
         <span className="crop-tick crop-tick--br" />
 
-        <button
-          type="button"
-          className="crop-drag-handle"
-          disabled={disabled}
-          aria-label="拖动导出范围框"
-          title="拖动调整导出位置（双击复位）"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          onDoubleClick={(e) => {
-            e.preventDefault()
-            resetPosition()
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Home') { event.preventDefault(); resetPosition(); return }
-            const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]
-            if (!move) return
-            event.preventDefault()
-            const step = event.shiftKey ? 20 : 4
-            onOffsetChange({ x: offset.x + move[0] * step, y: offset.y + move[1] * step })
-          }}
-        >
-          移动取景框
-        </button>
+        {!cleanPreview && (
+          <button
+            type="button"
+            className="crop-drag-handle"
+            disabled={disabled}
+            aria-label="拖动导出范围框"
+            title="拖动调整导出位置（双击复位）"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onDoubleClick={(e) => {
+              e.preventDefault()
+              resetPosition()
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Home') { event.preventDefault(); resetPosition(); return }
+              const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]
+              if (!move) return
+              event.preventDefault()
+              const step = event.shiftKey ? 20 : 4
+              onOffsetChange({ x: offset.x + move[0] * step, y: offset.y + move[1] * step })
+            }}
+          >
+            移动取景框
+          </button>
+        )}
       </div>
     </div>
   )

@@ -25,3 +25,14 @@ dist-ssr
 
 # Local agent workspace data
 .workbuddy/
+
+# Generated marketing assets and export artifacts (not part of the source)
+artifacts/
+public/kivoo/
+
+# Ad-hoc verification screenshots at repo root
+/UI_*.png
+
+# Local browser-verification scripts (depend on a machine-local Playwright)
+vite/verify-*.mjs
+vite/export-kivoo-sample.mjs

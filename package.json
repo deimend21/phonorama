@@ -1,12 +1,38 @@
 {
   "name": "phonorama",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "3D iPhone mockup studio — import a screenshot, orbit a realistic phone, export App Store PNG and video, entirely in the browser.",
+  "license": "MIT",
+  "author": "deimend21",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deimend21/phonorama.git"
+  },
+  "homepage": "https://github.com/deimend21/phonorama#readme",
+  "bugs": {
+    "url": "https://github.com/deimend21/phonorama/issues"
+  },
+  "keywords": [
+    "iphone-mockup",
+    "3d",
+    "threejs",
+    "react-three-fiber",
+    "app-store-screenshots",
+    "screenshot-generator",
+    "vite",
+    "react",
+    "typescript"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "node --test tests/*.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -28,6 +54,5 @@
     "oxlint": "^1.79.0",
     "typescript": "~6.0.2",
     "vite": "^8.2.2"
-  },
-  "description": "3D iPhone mockup studio"
+  }
 }

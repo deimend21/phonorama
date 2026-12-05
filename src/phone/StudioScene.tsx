@@ -1,9 +1,12 @@
+import type { CropRect } from '../export/cropFrame'
+import { getVideo, loadTextureFromUrl, createPlaceholderTexture } from './texture'
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type MutableRefObject,
@@ -14,8 +17,10 @@ import { exportPng, exportVideo } from '../export/media'
 import type { SavedViewPose } from '../views/storage'
 import { IPhone } from './IPhone'
 import { PHONE } from './dimensions'
-import { loadTextureFromUrl } from './texture'
 import { paintTextLayer, type TextItem } from '../text/layer'
+import type { DualLayout } from '../views/slots'
+
+export type ViewportBounds = { left: number; top: number; right: number; bottom: number; width: number; height: number }
 
 export type StudioHandle = {
   resetCamera: () => void
@@ -33,36 +38,135 @@ export type StudioHandle = {
   setGyroQuaternion: (q: THREE.Quaternion) => void
   /** True while pointer drag is rotating/panning the phone. */
   isDragging: () => boolean
-  setScreenTexture: (tex: THREE.Texture) => void
+  /**
+   * Swap the screen image. `disposePrevious` defaults to false because a
+   * texture may still belong to another view slot.
+   */
+  setScreenTexture: (tex: THREE.Texture, options?: { disposePrevious?: boolean }) => void
+  /** Texture currently on the phone (owned by a view slot, never disposed here). */
+  getScreenTexture: () => THREE.Texture | null
+  /** Texture on secondary phone (when dual phone mode is enabled). */
+  setScreenTexture2: (tex: THREE.Texture | null, options?: { disposePrevious?: boolean }) => void
+  getScreenTexture2: () => THREE.Texture | null
+  /** Bundled sample texture — the fallback for a slot without an import. */
+  getDefaultTexture: () => THREE.Texture | null
+  /** Small JPEG data URL of the live canvas, used for view thumbnails. */
+  captureThumbnail: (maxWidth?: number) => string | null
   exportPng: (opts: {
     transparent: boolean
     solidColor: string
+    bgGradient?: string | null
+    bgImageUrl?: string | null
+    bgImageMode?: 'contain-over-blur' | 'blur-fill'
+    bgBlurStrength?: number
     cropRect?: { x: number; y: number; width: number; height: number }
     outputWidth: number
     outputHeight: number
     textItems?: TextItem[]
+    filename?: string
   }) => Promise<void>
   exportVideo: (
     onProgress: (t: number) => void,
     textItems?: TextItem[],
+    bgImageUrl?: string | null,
+    motion?: 'fixed' | 'rotate',
+    audio?: boolean,
+    frame?: { cropRect: CropRect; width: number; height: number },
+    bgImageMode?: 'contain-over-blur' | 'blur-fill',
+    bgBlurStrength?: number,
   ) => Promise<void>
+  /** Projected phone bounds in CSS pixels relative to the WebGL canvas. */
+  getPhoneViewportBounds: () => ViewportBounds | null
   getPhoneGroup: () => THREE.Group | null
 }
 
 type Props = {
   bgColor: string
   recording: boolean
+  /** Custom backdrop image URL — the 3D scene renders transparent above it. */
+  bgImageUrl?: string | null
+  /** Optional CSS linear gradient — the 3D scene renders transparent above it. */
+  bgGradient?: string | null
   /** Fires when a rotate/pan drag ends (for gyro origin rebase). */
   onOrbitDragEnd?: () => void
   onReady?: () => void
+  /** Hide the floor/shadow receiver so App Store artwork keeps one flat background. */
+  flatBackdrop?: boolean
+  /** Additional composition-only offset for marketing layouts; does not alter saved pan. */
+  compositionOffset?: { x: number; y: number }
   transparentPreview?: boolean
+  phoneCount?: 1 | 2
+  dualLayout?: DualLayout
+  dualScale?: number
+  dualSpacing?: number
+  isWidePreset?: boolean
+  onScreenClick?: (phoneIndex: 1 | 2) => void
+}
+
+export const DUAL_CONFIGS: Record<
+  DualLayout,
+  {
+    scale: number
+    phone1: { position: [number, number, number]; rotation: [number, number, number] }
+    phone2: { position: [number, number, number]; rotation: [number, number, number] }
+  }
+> = {
+  // 1. shots.so phone-preset-2-0 (并排平齐)
+  'side-by-side': {
+    scale: 0.78,
+    phone1: { position: [-0.38, 0, 0], rotation: [0, 0, 0] },
+    phone2: { position: [0.38, 0, 0], rotation: [0, 0, 0] },
+  },
+  // 2. shots.so phone-preset-2-2 (错落高低: 节奏动感)
+  staggered: {
+    scale: 0.78,
+    phone1: { position: [-0.38, -0.09, 0], rotation: [0, 0, 0] },
+    phone2: { position: [0.38, 0.09, 0], rotation: [0, 0, 0] },
+  },
+  // 3. shots.so phone-preset-2-3 (紧凑层叠: 主辅层次)
+  overlap: {
+    scale: 0.82,
+    phone1: { position: [-0.22, -0.06, 0.10], rotation: [0, 0.06, -0.03] },
+    phone2: { position: [0.22, 0.06, -0.10], rotation: [0, -0.06, 0.03] },
+  },
+  // 4. shots.so phone-preset-2-4 (V形外倾: 舒展对称)
+  tilted: {
+    scale: 0.78,
+    phone1: { position: [-0.35, 0, 0], rotation: [0, 0, 0.17] },
+    phone2: { position: [0.35, 0, 0], rotation: [0, 0, -0.17] },
+  },
+  // 5. shots.so phone-preset-2-5 (同向微倾: 悬浮飘逸)
+  parallel: {
+    scale: 0.78,
+    phone1: { position: [-0.32, -0.08, 0], rotation: [0, 0, 0.24] },
+    phone2: { position: [0.32, 0.08, 0], rotation: [0, 0, 0.24] },
+  },
+  // 6. shots.so 3D立体对倾 (3D空间景深)
+  perspective: {
+    scale: 0.80,
+    phone1: { position: [-0.38, 0, 0.05], rotation: [0, 0.32, -0.06] },
+    phone2: { position: [0.38, 0, -0.05], rotation: [0, -0.32, 0.06] },
+  },
 }
 
 /** Default hero pose: 3/4 view, slightly above */
-const DEFAULT_EULER = new THREE.Euler(-0.28, 0.52, 0, 'XYZ')
+export const DEFAULT_POSE = {
+  rotation: { x: -0.28, y: 0.52, z: 0 },
+  // Tuned so the phone keeps breathing room inside the crop frame after the
+  // frame shrank to guarantee half-height vertical travel (cropFrame.ts).
+  distance: 4.15,
+  pan: { x: 0, y: 0 },
+}
+
+const DEFAULT_EULER = new THREE.Euler(
+  DEFAULT_POSE.rotation.x,
+  DEFAULT_POSE.rotation.y,
+  DEFAULT_POSE.rotation.z,
+  'XYZ',
+)
 
 // Leave breathing room around the phone in the centered portrait composition.
-const ZOOM = { min: 1.6, max: 4.2, default: 3.8 }
+const ZOOM = { min: 1.6, max: 6.2, default: DEFAULT_POSE.distance }
 
 type PoseAnim = {
   fromQ: THREE.Quaternion
@@ -85,14 +189,44 @@ function eulerValuesFromQuat(q: THREE.Quaternion) {
 }
 
 export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
-  { bgColor, recording, onOrbitDragEnd, onReady, transparentPreview = false },
+  {
+    bgColor,
+    recording,
+    bgImageUrl = null,
+    bgGradient = null,
+    onOrbitDragEnd,
+    onReady,
+    transparentPreview = false,
+    flatBackdrop = false,
+    compositionOffset = { x: 0, y: 0 },
+    phoneCount = 1,
+    dualLayout = 'side-by-side',
+    dualScale = 1.0,
+    dualSpacing = 1.0,
+    isWidePreset = true,
+    onScreenClick,
+  },
   ref,
 ) {
   const phoneRef = useRef<THREE.Group>(null)
   const pivotRef = useRef<THREE.Group>(null)
   const { gl, scene, camera } = useThree()
   const [screenTexture, setScreenTexture] = useState<THREE.Texture | null>(null)
+  const [screenTexture2, setScreenTexture2] = useState<THREE.Texture | null>(null)
   const [loadError, setLoadError] = useState<Error | null>(null)
+  /** The bundled sample: shared fallback for every slot without an import. */
+  const defaultTexture = useRef<THREE.Texture | null>(null)
+  const placeholderTexture2 = useMemo(
+    () => createPlaceholderTexture('点击添加素材', '手机 2 素材'),
+    [],
+  )
+
+  useEffect(() => {
+    return () => {
+      placeholderTexture2.dispose()
+    }
+  }, [placeholderTexture2])
+
   useEffect(() => { if (screenTexture) onReady?.() }, [screenTexture, onReady])
 
   /** Primary orientation — quaternion avoids gimbal lock / Euler wrap snaps. */
@@ -120,8 +254,9 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
   useEffect(() => {
     let cancelled = false
     loadTextureFromUrl('/sample-screen.png').then((tex) => {
-      if (!cancelled) setScreenTexture(tex)
-      else tex.dispose()
+      if (cancelled) { tex.dispose(); return }
+      defaultTexture.current = tex
+      setScreenTexture(tex)
     }).catch(() => { if (!cancelled) setLoadError(new Error('示例截图加载失败')) })
     return () => {
       cancelled = true
@@ -294,23 +429,56 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
       targetOrient.current.normalize()
     },
     isDragging: () => dragging.current,
-    setScreenTexture: (tex: THREE.Texture) => {
+    setScreenTexture: (tex, options) => {
       setScreenTexture((prev) => {
-        prev?.dispose()
+        if (options?.disposePrevious && prev && prev !== tex) prev.dispose()
         return tex
       })
+    },
+    getScreenTexture: () => screenTexture,
+    setScreenTexture2: (tex, options) => {
+      setScreenTexture2((prev) => {
+        if (options?.disposePrevious && prev && prev !== tex) prev.dispose()
+        return tex
+      })
+    },
+    getScreenTexture2: () => screenTexture2,
+    getDefaultTexture: () => defaultTexture.current,
+    captureThumbnail: (maxWidth = 220) => {
+      const canvas = gl.domElement
+      const cssW = canvas.clientWidth
+      const cssH = canvas.clientHeight
+      if (!cssW || !cssH) return null
+      try {
+        const scale = Math.min(1, maxWidth / cssW)
+        const w = Math.max(1, Math.round(cssW * scale))
+        const h = Math.max(1, Math.round(cssH * scale))
+        const off = document.createElement('canvas')
+        off.width = w
+        off.height = h
+        const ctx = off.getContext('2d')
+        if (!ctx) return null
+        ctx.drawImage(canvas, 0, 0, w, h)
+        return off.toDataURL('image/jpeg', 0.72)
+      } catch {
+        return null
+      }
     },
     exportPng: async (opts) => {
       await exportPng(gl, scene, camera, {
         transparent: opts.transparent,
         solidColor: opts.solidColor,
+        bgImageUrl: opts.bgImageUrl,
+        bgImageMode: opts.bgImageMode,
+        bgBlurStrength: opts.bgBlurStrength,
         cropRect: opts.cropRect,
         outputWidth: opts.outputWidth,
         outputHeight: opts.outputHeight,
         textItems: opts.textItems,
+        filename: opts.filename,
       })
     },
-    exportVideo: async (onProgress, textItems) => {
+    exportVideo: async (onProgress, textItems, bgImageUrl, motion = 'fixed', audio = true, frame, bgImageMode = 'contain-over-blur', bgBlurStrength = 65) => {
       const group = phoneRef.current
       if (!group) return
 
@@ -330,25 +498,33 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
               paintTextLayer(ctx, textItems, {
                 viewW,
                 viewH,
-                scale: height / Math.max(1, viewH),
-                originX: 0,
-                originY: 0,
+                scale: height / Math.max(1, frame?.cropRect.height ?? viewH),
+                originX: frame?.cropRect.x ?? 0,
+                originY: frame?.cropRect.y ?? 0,
               })
           : undefined
 
       await exportVideo(gl, scene, camera, {
-        durationSec: 4.5,
+        durationSec: getVideo(screenTexture)?.duration ?? 4.5,
+        video: getVideo(screenTexture),
+        audio,
         fps: 30,
-        width: 1920,
-        height: 1080,
+        width: frame?.width ?? 1920,
+        height: frame?.height ?? 1080,
+        cropRect: frame?.cropRect,
         overlay,
+        backgroundImageUrl: bgImageUrl,
+        backgroundImageMode: bgImageMode,
+        backgroundBlurStrength: bgBlurStrength,
+        backgroundGradient: bgGradient,
+        solidColor: bgColor,
         onProgress,
         onStart: () => {
           group.quaternion.copy(baseQ)
         },
         onFrame: (t) => {
-          yawQ.setFromAxisAngle(axisY.current, yawArc * t)
-          tiltQ.setFromAxisAngle(axisX.current, Math.sin(t * Math.PI) * tiltAmp)
+          yawQ.setFromAxisAngle(axisY.current, yawArc * (motion === 'rotate' ? t : 0))
+          tiltQ.setFromAxisAngle(axisX.current, Math.sin(t * Math.PI) * (motion === 'rotate' ? tiltAmp : 0))
           frameQ.copy(baseQ).premultiply(yawQ).premultiply(tiltQ)
           group.quaternion.copy(frameQ)
         },
@@ -360,13 +536,49 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
         },
       })
     },
+    getPhoneViewportBounds: () => {
+      const group = phoneRef.current
+      const canvas = gl.domElement
+      if (!group || !canvas.clientWidth || !canvas.clientHeight) return null
+      group.updateWorldMatrix(true, true)
+      camera.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(group)
+      if (box.isEmpty()) return null
+      const corners = [
+        new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+        new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+        new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+        new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+        new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+        new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+        new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+        new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+      ]
+      let left = Infinity
+      let right = -Infinity
+      let top = Infinity
+      let bottom = -Infinity
+      for (const point of corners) {
+        point.project(camera)
+        const x = (point.x * 0.5 + 0.5) * canvas.clientWidth
+        const y = (-point.y * 0.5 + 0.5) * canvas.clientHeight
+        left = Math.min(left, x)
+        right = Math.max(right, x)
+        top = Math.min(top, y)
+        bottom = Math.max(bottom, y)
+      }
+      return { left, top, right, bottom, width: right - left, height: bottom - top }
+    },
     getPhoneGroup: () => phoneRef.current,
   }))
 
+  // A custom backdrop image or gradient lives behind the canvas (CSS background on the
+  // viewport), so the 3D scene clears transparent to let it show through.
   useEffect(() => {
-    scene.background = transparentPreview ? null : new THREE.Color(bgColor)
-    gl.setClearAlpha(transparentPreview ? 0 : 1)
-  }, [bgColor, scene, gl, transparentPreview])
+    const seeThrough = transparentPreview || !!bgImageUrl || !!bgGradient
+    scene.background = seeThrough ? null : new THREE.Color(bgColor)
+    gl.setClearAlpha(seeThrough ? 0 : 1)
+  }, [bgColor, bgImageUrl, bgGradient, scene, gl, transparentPreview])
 
   if (loadError) throw loadError
 
@@ -427,32 +639,76 @@ export const StudioScene = forwardRef<StudioHandle, Props>(function StudioScene(
         dragging={dragging}
         recording={recording}
         poseAnim={poseAnim}
+        compositionOffset={compositionOffset}
       />
 
       <group ref={pivotRef}>
         <group ref={phoneRef}>
-          <IPhone screenTexture={screenTexture} />
+          {phoneCount === 2 ? (
+            <group scale={DUAL_CONFIGS[dualLayout].scale * (isWidePreset ? 1.25 : 0.95) * dualScale}>
+              <group
+                position={[
+                  DUAL_CONFIGS[dualLayout].phone1.position[0] * (isWidePreset ? 1.20 : 1.0) * dualSpacing,
+                  DUAL_CONFIGS[dualLayout].phone1.position[1],
+                  DUAL_CONFIGS[dualLayout].phone1.position[2],
+                ]}
+                rotation={DUAL_CONFIGS[dualLayout].phone1.rotation}
+              >
+                <IPhone
+                  screenTexture={screenTexture}
+                  phoneIndex={1}
+                  onClick={onScreenClick}
+                />
+              </group>
+              <group
+                position={[
+                  DUAL_CONFIGS[dualLayout].phone2.position[0] * (isWidePreset ? 1.20 : 1.0) * dualSpacing,
+                  DUAL_CONFIGS[dualLayout].phone2.position[1],
+                  DUAL_CONFIGS[dualLayout].phone2.position[2],
+                ]}
+                rotation={DUAL_CONFIGS[dualLayout].phone2.rotation}
+              >
+                <IPhone
+                  screenTexture={screenTexture2 ?? placeholderTexture2}
+                  phoneIndex={2}
+                  onClick={onScreenClick}
+                />
+              </group>
+            </group>
+          ) : (
+            <IPhone
+              screenTexture={screenTexture}
+              phoneIndex={1}
+              onClick={onScreenClick}
+            />
+          )}
         </group>
       </group>
 
-      <ContactShadows
-        position={[0, -PHONE.height / 2 - 0.002, 0]}
-        opacity={0.45}
-        scale={4}
-        blur={2.4}
-        far={2.5}
-        resolution={1024}
-        color="#000000"
-      />
+      {!flatBackdrop && (
+        <>
+          <ContactShadows
+            position={[0, -PHONE.height / 2 - 0.002, 0]}
+            opacity={0.45}
+            scale={phoneCount === 2 ? 5.5 : 4}
+            blur={2.4}
+            far={2.5}
+            resolution={1024}
+            color="#000000"
+          />
 
-      <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, -PHONE.height / 2 - 0.004, 0]}
-        receiveShadow
-      >
-        <circleGeometry args={[3.5, 64]} />
-        <meshStandardMaterial color={bgColor} roughness={1} metalness={0} />
-      </mesh>
+          {!bgImageUrl && (
+            <mesh
+              rotation={[-Math.PI / 2, 0, 0]}
+              position={[0, -PHONE.height / 2 - 0.004, 0]}
+              receiveShadow
+            >
+              <circleGeometry args={[phoneCount === 2 ? 4.6 : 3.5, 64]} />
+              <meshStandardMaterial color={bgColor} roughness={1} metalness={0} />
+            </mesh>
+          )}
+        </>
+      )}
     </>
   )
 })
@@ -474,6 +730,7 @@ function PhoneAnimator({
   dragging,
   recording,
   poseAnim,
+  compositionOffset,
 }: {
   phoneRef: RefObject<THREE.Group | null>
   pivotRef: RefObject<THREE.Group | null>
@@ -486,6 +743,7 @@ function PhoneAnimator({
   targetPan: MutableRefObject<{ x: number; y: number }>
   dragging: MutableRefObject<boolean>
   recording: boolean
+  compositionOffset: { x: number; y: number }
   poseAnim: MutableRefObject<PoseAnim | null>
 }) {
   const { camera } = useThree()
@@ -554,8 +812,8 @@ function PhoneAnimator({
       phoneRef.current.quaternion.copy(orient.current)
     }
     if (pivotRef.current) {
-      pivotRef.current.position.x = pan.current.x
-      pivotRef.current.position.y = pan.current.y
+      pivotRef.current.position.x = pan.current.x + compositionOffset.x
+      pivotRef.current.position.y = pan.current.y + compositionOffset.y
     }
 
     camera.position.set(0, 0.08, distance.current)
