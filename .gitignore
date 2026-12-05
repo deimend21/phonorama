@@ -36,3 +36,6 @@ public/kivoo/
 # Local browser-verification scripts (depend on a machine-local Playwright)
 vite/verify-*.mjs
 vite/export-kivoo-sample.mjs
+
+# Internal verification log (kept locally)
+UI_VERIFICATION.md
