@@ -29,7 +29,8 @@ Built with Vite, React, TypeScript, Three.js, React Three Fiber and Drei.
 
 ## Quick start
 
-Requires **Node 20+** (CI runs 20 / 22 / 24).
+Requires **Node 22.18+** (CI runs 22 and 24). The regression tests import
+TypeScript modules directly, which needs Node's built-in type stripping.
 
 ```bash
 npm install

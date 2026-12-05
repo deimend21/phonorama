@@ -13,8 +13,10 @@ npm run lint
 npm run build
 ```
 
-Node 20+ is required. The dev server is HTTPS with a self-signed certificate on
-purpose — motion sensors and `canvas.captureStream` need a secure context.
+Node 22.18+ is required — the regression tests import TypeScript directly via
+Node's built-in type stripping. The dev server is HTTPS with a self-signed
+certificate on purpose — motion sensors and `canvas.captureStream` need a secure
+context.
 
 ## Before opening a PR
 
